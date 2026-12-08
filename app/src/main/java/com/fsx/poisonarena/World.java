@@ -201,7 +201,8 @@ public class World {
 
     public static final int EV_HIT = 1, EV_BLOCK = 2, EV_DEATH = 3, EV_POISON = 4, EV_BOOM = 5,
             EV_SHOUT = 6, EV_MARK = 7, EV_JUDGE = 8, EV_HEAL = 9, EV_BURN = 10, EV_STUN = 11,
-            EV_WAVE = 12, EV_WAVE_HIT = 13, EV_SPLASH = 14, EV_DMG = 15, EV_ARC = 16;
+            EV_WAVE = 12, EV_WAVE_HIT = 13, EV_SPLASH = 14, EV_DMG = 15, EV_ARC = 16,
+            EV_KILL = 17, EV_HEALNUM = 18;
 
     // 阶段：{等待秒, 收缩秒, 目标半径, 圈外DPS}
     static final float[][] PHASES = {
@@ -1044,15 +1045,19 @@ public class World {
             for (P q : players) if (q.alive && q.id == p.id) q.invulT = 3f;
         } else if (k == SUM_FLASH) {
             float ang = p.facing;
+            addEvent(EV_WAVE, p.x, p.y, 70);
             p.x += (float) Math.cos(ang) * 260f;
             p.y += (float) Math.sin(ang) * 260f;
             p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
             p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
             pushOutOfBox(p);
+            p.fireCd = 0f;            // 闪现取消后摇
+            p.castT = 0f;
             addEvent(EV_WAVE, p.x, p.y, 90);
         } else if (k == SUM_HEAL) {
             p.hp = Math.min(100f, p.hp + 40f);
             addEvent(EV_HEAL, p.x, p.y, p.id);
+            addEvent(EV_HEALNUM, p.x, p.y, 40);
         } else {
             addEvent(EV_STUN, p.x, p.y, 180);
             for (P q : players) {
@@ -1137,6 +1142,7 @@ public class World {
             case W_FROG:
                 p.hp = Math.min(100f, p.hp + 35f);
                 addEvent(EV_HEAL, p.x, p.y, p.id);
+                addEvent(EV_HEALNUM, p.x, p.y, 35);
                 for (P q : players) {
                     if (!q.alive || q.id == p.id) continue;
                     float dx = q.x - p.x, dy = q.y - p.y;
@@ -1221,6 +1227,7 @@ public class World {
                 explodeAt(p.x, p.y, 160f, 12f, p.id);
                 p.hp = Math.min(100f, p.hp + 15f);
                 addEvent(EV_SPLASH, p.x, p.y, 160);
+                addEvent(EV_HEALNUM, p.x, p.y, 15);
                 break;
             }
             default:
@@ -1744,6 +1751,7 @@ public class World {
             p.deathT = time;
             if (mode != MODE_POISON) p.respawnT = p.dummy ? 1.5f : 3f;
             addEvent(EV_DEATH, p.x, p.y, p.id);
+            if (owner != null) addEvent(EV_KILL, p.x, p.y, owner.id);
             if (owner != null) owner.kills++;
         }
     }

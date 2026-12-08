@@ -33,7 +33,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v1.2.0";
+    public static final String VERSION = "v1.2.1";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -714,6 +714,12 @@ public class MainActivity extends Activity {
         selectInfo.addView(statBar("伤害", dmgScore, kind), barLp());
         selectInfo.addView(statBar("攻速", rateScore, kind), barLp());
         selectInfo.addView(statBar("射程", rangeScore, kind), barLp());
+        selectInfo.addView(Ui.spacer(this, 4));
+        TextView sk = Ui.text(this, "技能 · " + World.SKILL_NAME[kind] + "："
+                + World.SKILL_DESC[kind] + "（" + (int) World.SKILL_CD[kind] + "s）",
+                12, 0xFFFFC857, false);
+        sk.setLineSpacing(Ui.dp(this, 1), 1f);
+        selectInfo.addView(sk);
     }
 
     LinearLayout.LayoutParams barLp() {

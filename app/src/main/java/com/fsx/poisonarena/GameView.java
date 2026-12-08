@@ -118,6 +118,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     int dnN;
     float[] dnX = new float[MAXDN], dnY = new float[MAXDN], dnLife = new float[MAXDN];
     int[] dnVal = new int[MAXDN];
+    int[] dnCol = new int[MAXDN];
+    float killT;
+    final float[] hitFlashArr = new float[Proto.MAXP];
+    float skillReadyT, sumReadyT;
     float predX, predY;
     boolean predInit;
     long lastFrameMs;
@@ -325,6 +329,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (myId < 0) myId = session.myId();
             handleEvents(sn);
             muzzleFromBullets(sn);
+            detectCasts(prev, cur);
         }
         String err = session.error();
         if (err != null && !errSent) {
@@ -343,6 +348,9 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         long now = SystemClock.uptimeMillis();
         skillFlashT = Math.max(0f, skillFlashT - 0.033f);
         sumFlashT = Math.max(0f, sumFlashT - 0.033f);
+        skillReadyT = Math.max(0f, skillReadyT - 0.033f);
+        sumReadyT = Math.max(0f, sumReadyT - 0.033f);
+        killT = Math.max(0f, killT - 0.033f);
         in.mx = curVel(0);
         in.my = curVel(1);
         float ax = aimXDir(), ay = aimYDir();
@@ -464,6 +472,29 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         return (float) Math.toDegrees(Math.atan2(Math.sin(ang) * TILT, Math.cos(ang)));
     }
 
+    /** 冷却突然涨上去 = 刚放了一个技能，补一圈施法特效 */
+    void detectCasts(Snap a, Snap b) {
+        if (a == null || b == null) return;
+        for (int i = 0; i < b.n; i++) {
+            int j = a.indexOf(b.id[i]);
+            if (j < 0) continue;
+            int col = b.color[i];
+            if (b.skillCd[i] - a.skillCd[j] > 0.5f) {
+                spawnFx(FX_RING, b.px[i], b.py[i], 0.85f, 0f, (col & 0xFFFFFF) | 0x88000000);
+                spawnFx(FX_FAN, b.px[i], b.py[i], 0.75f, 0f, (col & 0xFFFFFF) | 0x66000000);
+            }
+            if (b.sumCd[i] - a.sumCd[j] > 0.5f) {
+                spawnFx(FX_SHIELD, b.px[i], b.py[i], 1.0f, 0f);
+            }
+            if (b.skillCd[i] <= 0.01f && a.skillCd[j] > 0.01f) {
+                if (b.id[i] == myId) skillReadyT = 0.9f;
+            }
+            if (b.sumCd[i] <= 0.01f && a.sumCd[j] > 0.01f) {
+                if (b.id[i] == myId) sumReadyT = 0.9f;
+            }
+        }
+    }
+
     void handleEvents(Snap sn) {
         long now = SystemClock.uptimeMillis();
         for (int i = 0; i < sn.ne; i++) {
@@ -478,6 +509,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                     spawnFx(FX_STAR, ex, ey, 0.55f + frand(i * 7) * 0.2f, frand(i * 23) * 360f, 0xFFFFE082);
                 }
                 spark(ex, ey, 0xFFFFD54F, 5);
+                int hi = sn.indexOf(who);
+                if (hi >= 0) hitFlashArr[hi] = 0.14f;
                 if (who == myId || distSq(ex, ey, predX, predY) < 260f * 260f)
                     hitStopUntil = Math.max(hitStopUntil, now + 45);
                 if (who == myId) {
@@ -554,9 +587,27 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                     dnX[dnN] = ex + (frand(i * 9) - 0.5f) * 26f;
                     dnY[dnN] = ey - 10f;
                     dnVal[dnN] = who;
+                    dnCol[dnN] = who >= 25 ? 0xFFFFB74D : 0xFFFFE0E0;
                     dnLife[dnN] = 0.85f;
                     dnN++;
                 }
+            } else if (k == World.EV_HEALNUM) {
+                if (who > 0 && dnN < MAXDN) {
+                    dnX[dnN] = ex;
+                    dnY[dnN] = ey - 12f;
+                    dnVal[dnN] = -who;
+                    dnCol[dnN] = 0xFF7CF5B0;
+                    dnLife[dnN] = 0.95f;
+                    dnN++;
+                }
+            } else if (k == World.EV_KILL) {
+                if (who == myId) {
+                    killT = 1.3f;
+                    shake = Math.min(22f, shake + 9f);
+                    flash = Math.min(0.3f, flash + 0.10f);
+                }
+                spawnFx(FX_STAR, ex, ey, 1.1f, 0f, 0xFFFFD54F);
+                spark(ex, ey, 0xFFFFD54F, 10);
             } else if (k == World.EV_POISON) {
                 if (who == myId) hurtFlash = Math.max(hurtFlash, 0.25f);
             }
@@ -1597,6 +1648,16 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             }
         }
 
+        // 受击白闪（叠加混合，盖在立绘上）
+        if (alive && i < hitFlashArr.length && hitFlashArr[i] > 0.01f) {
+            float hk = hitFlashArr[i] / 0.14f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(((int) (170 * hk) << 24) | 0xFFFFFF);
+            paint.setXfermode(ADD_MODE);
+            c.drawCircle(pxs, pys - rr * 1.35f, rr * 1.45f, paint);
+            paint.setXfermode(null);
+        }
+
         // 盾
         if (shield) {
             path.reset();
@@ -1648,6 +1709,23 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             deg = screenDeg(side) + 8f;
         }
         fh = fw * fishBmp.getHeight() / fishBmp.getWidth();
+        if (st > 0.01f && sm > 0.01f) {
+            // 挥砍拖影
+            for (int g = 2; g >= 1; g--) {
+                float kk = 1f - st / sm;
+                float ag = base - 1.15f + 2.30f * Math.max(0f, kk - g * 0.09f);
+                float gw = rr * (1.2f + 0.35f * Math.max(0f, kk - g * 0.09f));
+                float gx = pxs + (float) Math.cos(ag) * gw;
+                float gy = pys + (float) Math.sin(ag) * gw * TILT - rr * 0.30f;
+                paint.setAlpha(g == 2 ? 60 : 110);
+                c.save();
+                c.rotate(screenDeg(ag), gx, gy);
+                rect.set(gx - fw / 2f, gy - fh / 2f, gx + fw / 2f, gy + fh / 2f);
+                c.drawBitmap(fishBmp, null, rect, paint);
+                c.restore();
+            }
+            paint.setAlpha(255);
+        }
         c.save();
         c.rotate(deg, cx, cy);
         rect.set(cx - fw / 2f, cy - fh / 2f, cx + fw / 2f, cy + fh / 2f);
@@ -2179,7 +2257,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (dnLife[i] <= 0f) {
                 dnN--;
                 dnX[i] = dnX[dnN]; dnY[i] = dnY[dnN];
-                dnLife[i] = dnLife[dnN]; dnVal[i] = dnVal[dnN];
+                dnLife[i] = dnLife[dnN]; dnVal[i] = dnVal[dnN]; dnCol[i] = dnCol[dnN];
                 continue;
             }
             dnY[i] -= 42f * dt;
@@ -2187,14 +2265,16 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             int al = (int) (255 * k);
             int v = Math.abs(dnVal[i]);
             text.setTextSize((15 + Math.min(9, v / 6)) * dp);
-            text.setColor((al << 24) | 0xFFE0E0);
-            c.drawText(String.valueOf(v), sx(dnX[i]), sy(dnY[i]), text);
+            text.setColor((al << 24) | (dnCol[i] & 0xFFFFFF));
+            c.drawText((dnVal[i] < 0 ? "+" : "") + v, sx(dnX[i]), sy(dnY[i]), text);
         }
     }
 
     void drawHud(Canvas c, Snap sn, int mi) {
         // 存活 / 时间
         int alive = 0;
+        for (int i = 0; i < sn.n && i < hitFlashArr.length; i++)
+            hitFlashArr[i] = Math.max(0f, hitFlashArr[i] - 0.016f);
         for (int i = 0; i < sn.n; i++) if (sn.alive[i]) alive++;
         text.setTextAlign(Paint.Align.LEFT);
         text.setTextSize(15 * dp);
@@ -2207,6 +2287,14 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             c.drawText("存活 " + alive + " / " + sn.n, 20 * dp, 32 * dp, text);
             text.setColor(0xFF9AA4B2);
             c.drawText(fmt(sn.time), 20 * dp, 54 * dp, text);
+        }
+
+        if (killT > 0.01f) {
+            int al = (int) (255 * Math.min(1f, killT / 0.4f));
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize((26 + 10 * (1f - Math.min(1f, killT / 1.3f))) * dp);
+            text.setColor((al << 24) | 0xFFFFD54F);
+            c.drawText("击杀！", w / 2, h * 0.26f, text);
         }
 
         // 毒圈状态（顶部中间）
@@ -2354,6 +2442,18 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 skCd, skMax, skillFlashT > 0f ? 0.35f : 0f, 0xFFFFC857);
         drawSkillBtn(c, shieldBtnX(), shieldBtnY(), shieldBtnR(), World.SUM_NAME[sumk],
                 sumCd, sumMax, sumFlashT > 0f ? 0.35f : 0f, 0xFF6FC3FF);
+        if (skillReadyT > 0f) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3f + 3f * skillReadyT);
+            paint.setColor(((int) (200 * skillReadyT) << 24) | 0xFFF5C8);
+            c.drawCircle(skillBtnX(), skillBtnY(), skillBtnR() * (1.1f + 0.25f * (1f - skillReadyT)), paint);
+        }
+        if (sumReadyT > 0f) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3f + 3f * sumReadyT);
+            paint.setColor(((int) (200 * sumReadyT) << 24) | 0x8FE8FF);
+            c.drawCircle(shieldBtnX(), shieldBtnY(), shieldBtnR() * (1.1f + 0.25f * (1f - sumReadyT)), paint);
+        }
 
         // 普攻按钮（固定右下角，按住可拖方向）
         float ax0 = atkBtnX(), ay0 = atkBtnY(), ar0 = atkBtnR();
