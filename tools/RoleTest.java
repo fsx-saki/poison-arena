@@ -1,0 +1,397 @@
+package com.fsx.poisonarena;
+
+/** 纯逻辑回归测试：不启安卓，直接跑 World 模拟，验证新角色技能数值. */
+public class RoleTest {
+    static int fails;
+
+    static void check(String name, boolean ok, String detail) {
+        System.out.println((ok ? "[PASS] " : "[FAIL] ") + name + "  " + detail);
+        if (!ok) fails++;
+    }
+
+    static World make(int wa, int wb) {
+        World w = new World();
+        w.addPlayer(1, "A", false);
+        w.addPlayer(2, "B", false);
+        w.startMatch();
+        for (int i = 0; i < 400 && w.state != World.PLAYING; i++) w.update(0.0333f);
+        // 全清成平地，排除随机墙/水干扰
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        MapData.rebuildPatches();
+        w.byId(1).weapon = wa;
+        w.byId(2).weapon = wb;
+        w.byId(1).bot = false;
+        w.byId(2).bot = false;
+        w.byId(1).x = 0f;
+        w.byId(1).y = 0f;
+        w.byId(2).x = 120f;
+        w.byId(2).y = 0f;
+        w.byId(2).hp = 100f;
+        w.byId(1).hp = 100f;
+        w.byId(1).in.clear();
+        w.byId(2).in.clear();
+        w.byId(2).stun = 0f;
+        w.byId(1).stunCd = 0f;
+        return w;
+    }
+
+    /** A 朝右开火 holdSec，然后松手再跑 settleSec */
+    static void shoot(World w, float holdSec, float settleSec) {
+        World.P a = w.byId(1);
+        a.facing = 0f;              // 已经面朝右边（对局里玩家早就把枪口转过去了）
+        a.in.ax = 1f;
+        a.in.ay = 0f;
+        a.in.fire = true;
+        int n = (int) (holdSec / 0.0333f);
+        for (int i = 0; i < n; i++) {
+            a.inAge = 0f;            // 模拟持续按键，别被 0.6s 超时清掉
+            w.update(0.0333f);
+        }
+        a.in.fire = false;
+        a.in.ax = 0f;
+        a.in.ay = 0f;
+        idle(w, settleSec);
+    }
+
+    static void idle(World w, float sec) {
+        int n = (int) (sec / 0.0333f);
+        for (int i = 0; i < n; i++) w.update(0.0333f);
+    }
+
+    public static void main(String[] a) {
+        World w;
+        float before, dmg;
+
+        // ---- 奶蛙：蓄力 0.7s 后朝正前方推出冲击波 ----
+        w = make(World.W_FROG, World.W_RIFLE);
+        w.byId(2).x = 200f;
+        before = w.byId(2).hp;
+        shoot(w, 0.7f, 0.9f);
+        dmg = before - w.byId(2).hp;
+        check("奶蛙冲击波命中", dmg > 24f && dmg < 36f, "掉了 " + dmg);
+        check("奶蛙冲击波击退", w.byId(2).x > 240f, "靶子被推到 x=" + w.byId(2).x);
+        check("冲击波打完就清掉", w.waves.isEmpty(), "waves=" + w.waves.size());
+
+        // ---- 奶蛙：波是扇形，侧后方的人不吃伤害 ----
+        w = make(World.W_FROG, World.W_RIFLE);
+        w.byId(2).x = 150f;
+        w.byId(2).y = 240f;         // 侧面 240，超出半宽
+        before = w.byId(2).hp;
+        shoot(w, 0.7f, 0.9f);
+        check("奶蛙侧面不伤", Math.abs(before - w.byId(2).hp) < 0.01f,
+                "只掉了 " + (before - w.byId(2).hp));
+
+        w = make(World.W_FROG, World.W_RIFLE);
+        w.byId(2).x = -200f;        // 身后
+        before = w.byId(2).hp;
+        shoot(w, 0.7f, 0.9f);
+        check("奶蛙身后不伤", Math.abs(before - w.byId(2).hp) < 0.01f,
+                "只掉了 " + (before - w.byId(2).hp));
+
+        // ---- 奶蛙：射程外不伤（满蓄力最远 500） ----
+        w = make(World.W_FROG, World.W_RIFLE);
+        w.byId(2).x = 700f;
+        before = w.byId(2).hp;
+        shoot(w, 1.1f, 1.4f);
+        check("奶蛙射程外无伤", Math.abs(before - w.byId(2).hp) < 0.01f,
+                "只掉了 " + (before - w.byId(2).hp));
+
+        // ---- 火焰法师：火球直击 12 + 落地火场持续烧 ----
+        w = make(World.W_FLAME, World.W_RIFLE);
+        w.byId(2).x = 200f;
+        before = w.byId(2).hp;
+        shoot(w, 0.1f, 3.4f);
+        dmg = before - w.byId(2).hp;
+        check("火球直击 + 火场", dmg >= 27f, "总掉血 " + dmg + "（12 直击 + 30 灼烧）");
+        check("火场到期消失", w.fires.isEmpty(), "fires=" + w.fires.size());
+
+        // ---- 老牧师：叠 3 层引爆 34（圣光本身不打血） ----
+        w = make(World.W_PRIEST, World.W_RIFLE);
+        w.byId(2).x = 150f;
+        before = w.byId(2).hp;
+        for (int i = 0; i < 3; i++) shoot(w, 0.05f, 0.75f);
+        dmg = before - w.byId(2).hp;
+        check("牧师叠 3 层引爆", Math.abs(dmg - World.JUDGE_DMG) < 2f,
+                "总掉血 " + dmg + "（三层印记才引爆，圣光本身 0 伤）");
+        check("引爆后印记清零", w.byId(2).mark == 0, "mark=" + w.byId(2).mark);
+
+        // ---- 老牧师：单发圣光不造成伤害，只叠印记 ----
+        w = make(World.W_PRIEST, World.W_RIFLE);
+        w.byId(2).x = 200f;
+        before = w.byId(2).hp;
+        shoot(w, 0.05f, 0.55f);
+        check("圣光本身 0 伤", Math.abs(before - w.byId(2).hp) < 0.01f,
+                "掉了 " + (before - w.byId(2).hp));
+        check("圣光挂 1 层印记", w.byId(2).mark == 1, "mark=" + w.byId(2).mark);
+
+        // ---- 老牧师：举盾也挡不住圣光（照常叠印记） ----
+        w = make(World.W_PRIEST, World.W_RIFLE);
+        w.byId(2).x = 200f;
+        w.byId(2).in.shield = true;
+        float hp0 = w.byId(2).hp;
+        for (int i = 0; i < 3; i++) {
+            w.byId(2).in.shield = true;
+            shoot(w, 0.05f, 0.75f);
+        }
+        check("护盾挡不住圣光", Math.abs(hp0 - w.byId(2).hp - World.JUDGE_DMG) < 2f,
+                "举盾照样被引爆，掉血 " + (hp0 - w.byId(2).hp));
+
+        // ---- 老牧师：自己慢慢回血 ----
+        w = make(World.W_PRIEST, World.W_RIFLE);
+        w.byId(1).hp = 60f;
+        idle(w, 3f);
+        check("牧师回血", w.byId(1).hp > 65f, "hp=" + w.byId(1).hp);
+
+        // ---- 老牧师：贴脸把敌人敲晕 ----
+        w = make(World.W_PRIEST, World.W_RIFLE);
+        w.byId(2).x = 60f;
+        idle(w, 0.2f);
+        check("牧师近身击晕", w.byId(2).stun > 0.5f, "stun=" + w.byId(2).stun);
+        float sx = w.byId(2).x;
+        w.byId(2).in.mx = 1f;
+        idle(w, 0.4f);
+        check("眩晕不能移动", Math.abs(w.byId(2).x - sx) < 0.6f,
+                "位移 " + (w.byId(2).x - sx));
+
+        // ---- 旧角色没被带坏 ----
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        w.byId(2).x = 400f;
+        before = w.byId(2).hp;
+        shoot(w, 2f, 0.5f);
+        check("步枪手连射", before - w.byId(2).hp > 40f, "掉血 " + (before - w.byId(2).hp));
+
+        w = make(World.W_SNIPER, World.W_RIFLE);
+        w.byId(2).x = 600f;
+        before = w.byId(2).hp;
+        shoot(w, 0.1f, 0.5f);
+        check("狙击手 30 伤", Math.abs(before - w.byId(2).hp - 30f) < 1.5f,
+                "掉血 " + (before - w.byId(2).hp));
+
+        w = make(World.W_SHOTGUN, World.W_RIFLE);
+        w.byId(2).x = 150f;
+        before = w.byId(2).hp;
+        shoot(w, 0.1f, 0.3f);
+        check("霰弹手多发命中", before - w.byId(2).hp >= 18f, "掉血 " + (before - w.byId(2).hp));
+
+        w = make(World.W_GRENADE, World.W_RIFLE);
+        w.byId(2).x = 520f;      // 满力投掷落点 520
+        before = w.byId(2).hp;
+        shoot(w, 0.1f, 1.6f);
+        check("榴弹手爆炸", before - w.byId(2).hp >= 14f, "掉血 " + (before - w.byId(2).hp));
+
+        // ================= 草丛视野 =================
+        // 两块互不相连的草：patch 0 在 x≈0 附近，patch 1 在 x≈640 附近
+        World g = make(World.W_RIFLE, World.W_RIFLE);
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        for (int ty = 24; ty <= 26; ty++) {
+            for (int tx = 24; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+            for (int tx = 32; tx <= 34; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+        }
+        MapData.rebuildPatches();
+        World.P ga = g.byId(1), gb = g.byId(2);
+        ga.x = 32f; ga.y = 32f;        // tile(24,24) 草块 0
+        gb.x = 620f; gb.y = 32f;       // tile(33,24) 草块 1
+        g.update(0.0333f);
+        check("分块草丛：各自编号不同", ga.grassIdx >= 0 && gb.grassIdx >= 0
+                && ga.grassIdx != gb.grassIdx, "A=" + ga.grassIdx + " B=" + gb.grassIdx);
+        check("不同草丛互相看不见", !g.canSee(ga, gb) && !g.canSee(gb, ga),
+                "A→B=" + g.canSee(ga, gb) + " B→A=" + g.canSee(gb, ga));
+
+        gb.x = 96f; gb.y = 32f;        // 挪到同一块草
+        g.update(0.0333f);
+        check("同一草丛互相看得见", ga.grassIdx == gb.grassIdx
+                && g.canSee(ga, gb) && g.canSee(gb, ga),
+                "A=" + ga.grassIdx + " B=" + gb.grassIdx);
+
+        gb.x = 900f; gb.y = 32f;       // 出草，站在空地上
+        g.update(0.0333f);
+        check("草里能看见草外", g.canSee(ga, gb), "A→B=" + g.canSee(ga, gb));
+        check("草外看不见草里", !g.canSee(gb, ga), "B→A=" + g.canSee(gb, ga));
+
+        gb.x = 620f; gb.y = 32f;       // 回自己那块草，互相看不见
+        g.update(0.0333f);
+        check("重回草丛后再次隐身", !g.canSee(ga, gb), "A→B=" + g.canSee(ga, gb));
+
+        gb.facing = (float) Math.PI;   // 朝左开枪
+        gb.in.ax = -1f; gb.in.ay = 0f;
+        gb.in.fire = true;
+        for (int i = 0; i < 3; i++) { gb.inAge = 0f; g.update(0.0333f); }
+        gb.in.fire = false; gb.in.ax = 0f; gb.in.ay = 0f;
+        check("草丛里开枪立刻暴露", gb.revealT > 0.5f && g.canSee(ga, gb),
+                "revealT=" + gb.revealT);
+        idle(g, 0.9f);
+        check("暴露 0.75s 后重新隐身", gb.revealT <= 0f && !g.canSee(ga, gb),
+                "revealT=" + gb.revealT);
+
+        // 奶蛙推波也会暴露自己（不是只有开枪才暴露）
+        World g2 = make(World.W_FROG, World.W_RIFLE);
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        for (int ty = 24; ty <= 26; ty++)
+            for (int tx = 24; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+        MapData.rebuildPatches();
+        World.P f1 = g2.byId(1), f2 = g2.byId(2);
+        f1.x = 32f; f1.y = 32f;
+        f2.x = 700f; f2.y = 32f;
+        g2.update(0.0333f);
+        f1.facing = 0f;
+        f1.in.ax = 1f;
+        f1.in.fire = true;
+        for (int i = 0; i < 21; i++) { f1.inAge = 0f; g2.update(0.0333f); }
+        f1.in.fire = false;
+        f1.in.ax = 0f;
+        g2.update(0.0333f);
+        check("奶蛙推波暴露自己", f1.revealT > 0.4f, "revealT=" + f1.revealT);
+
+        // ================= 梗角色 =================
+        // ---- 酱板鸭：砸中留酱，踩上去变慢 ----
+        w = make(World.W_SAUCE, World.W_RIFLE);
+        w.byId(2).x = 520f;
+        before = w.byId(2).hp;
+        shoot(w, 0.25f, 0.0f);
+        idle(w, 1.4f);
+        dmg = before - w.byId(2).hp;
+        check("酱板鸭砸中", dmg > 10f && dmg < 20f, "掉了 " + dmg);
+        check("酱板鸭留下酱汁", w.fires.size() >= 1 && w.fires.get(0).kind == 1,
+                "fires=" + w.fires.size());
+        w.byId(2).x = w.fires.get(0).x;
+        w.byId(2).y = w.fires.get(0).y;
+        idle(w, 0.1f);
+        check("踩酱汁被减速", w.byId(2).slowT > 0.05f, "slowT=" + w.byId(2).slowT);
+
+        // ---- 酱板鸭：第一次倒下能爬起来，第二次才真死 ----
+        w = make(World.W_RIFLE, World.W_SAUCE);
+        w.byId(2).hp = 5f;
+        w.damage(w.byId(2), 20f, 1, w.byId(2).x, w.byId(2).y, false);
+        check("酱板鸭第一次不死", w.byId(2).alive && w.byId(2).hp >= 20f,
+                "hp=" + w.byId(2).hp + " alive=" + w.byId(2).alive);
+        w.byId(2).reviveT = 0f;
+        w.damage(w.byId(2), 40f, 1, w.byId(2).x, w.byId(2).y, false);
+        check("第二次死透", !w.byId(2).alive, "alive=" + w.byId(2).alive);
+
+        // ---- 蒜鸟：不打血，只缴械 ----
+        w = make(World.W_GARLIC, World.W_RIFLE);
+        w.byId(2).x = 160f;
+        before = w.byId(2).hp;
+        shoot(w, 0.2f, 0.5f);
+        check("蒜鸟不掉血", Math.abs(before - w.byId(2).hp) < 0.5f, "掉了 " + (before - w.byId(2).hp));
+        check("蒜鸟缴械", w.byId(2).disarmT > 1.5f, "disarmT=" + w.byId(2).disarmT);
+        w.byId(2).disarmT = 2f;
+        w.byId(2).in.fire = true;
+        w.byId(2).in.ax = -1f;
+        idle(w, 0.6f);
+        check("缴械期间开不了枪", w.bullets.isEmpty(), "bullets=" + w.bullets.size());
+
+        // ---- 大狗叫：扇形吼 + 连中三次变爆发 ----
+        w = make(World.W_DOGE, World.W_RIFLE);
+        w.byId(2).x = 120f;
+        before = w.byId(2).hp;
+        shoot(w, 0.2f, 0.4f);
+        dmg = before - w.byId(2).hp;
+        check("大狗叫扇面命中", dmg > 9f && dmg < 15f, "掉了 " + dmg);
+        check("大狗叫连击计数", w.byId(1).combo == 1, "combo=" + w.byId(1).combo);
+        idle(w, 1.2f);
+        w.byId(2).hp = 100f;
+        w.byId(1).combo = 3;
+        w.byId(1).comboT = 3f;
+        before = w.byId(2).hp;
+        shoot(w, 0.2f, 0.4f);
+        dmg = before - w.byId(2).hp;
+        check("第三声变爆发", dmg > 20f, "掉了 " + dmg);
+        check("爆发后计数清零", w.byId(1).combo == 0, "combo=" + w.byId(1).combo);
+
+        // ---- 鸽... 大狗叫背后的不受伤 ----
+        w = make(World.W_DOGE, World.W_RIFLE);
+        w.byId(2).x = -120f;
+        before = w.byId(2).hp;
+        shoot(w, 0.2f, 0.4f);
+        check("身后不挨吼", Math.abs(before - w.byId(2).hp) < 0.5f,
+                "掉了 " + (before - w.byId(2).hp));
+
+        // ---- 哈基米：连哈三下解锁炸毛 ----
+        w = make(World.W_HAJIMI, World.W_RIFLE);
+        w.byId(2).x = 105f;
+        shoot(w, 0.1f, 0.35f);
+        check("哈气一下叠一层", w.byId(1).combo == 1, "combo=" + w.byId(1).combo);
+        float hx = w.byId(1).x;
+        check("哈完自己往后弹", hx < -8f, "x=" + hx);
+        shoot(w, 0.1f, 0.35f);
+        shoot(w, 0.1f, 0.35f);
+        check("哈三下满层", w.byId(1).combo >= 3, "combo=" + w.byId(1).combo);
+        w.byId(1).x = 0f;
+        w.byId(2).x = 120f;
+        w.byId(2).hp = 100f;
+        before = w.byId(2).hp;
+        shoot(w, 0.1f, 0.5f);
+        dmg = before - w.byId(2).hp;
+        check("第四下是炸毛", dmg > 14f, "掉了 " + dmg);
+        check("炸毛后加速", w.byId(1).boostT > 0.5f, "boostT=" + w.byId(1).boostT);
+
+        // ---- 叮咚鸡：鸣笛把草丛里的人照出来 ----
+        w = make(World.W_PING, World.W_RIFLE);
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        for (int ty = 24; ty <= 26; ty++)
+            for (int tx = 30; tx <= 32; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+        MapData.rebuildPatches();
+        World.P p1 = w.byId(1), p2 = w.byId(2);
+        p1.x = 0f; p1.y = 32f;
+        p2.x = 200f; p2.y = 32f;
+        p1.pingT = 0.05f;
+        w.update(0.0333f);
+        w.update(0.0333f);
+        check("叮咚鸡鸣笛照草", p2.revealT > 0.8f && w.canSee(p1, p2),
+                "revealT=" + p2.revealT);
+
+        // ---- 坤坤：篮球撞墙弹回来还在飞 ----
+        w = make(World.W_BALL, World.W_RIFLE);
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        int wx0 = MapData.W / 2 + 4;
+        int wy0 = MapData.H / 2;
+        for (int k = -2; k <= 2; k++) MapData.tile[(wy0 + k) * MapData.W + wx0] = MapData.T_WALL;
+        MapData.rebuildPatches();
+        w.byId(1).x = 0f; w.byId(1).y = 0f;
+        w.byId(2).x = 0f; w.byId(2).y = 0f;
+        shoot(w, 0.2f, 0.30f);
+        boolean alive = false;
+        for (World.B b : w.bullets) if (b.special == World.SP_BALL && b.bounce < 2) alive = true;
+        check("篮球撞墙弹回", alive, "bullets=" + w.bullets.size());
+
+        // ---- 咕咕嘎嘎：打它的人眼前一黑 ----
+        w = make(World.W_RIFLE, World.W_PENGUIN);
+        w.byId(2).x = 160f;
+        shoot(w, 0.3f, 0.32f);
+        check("咕咕嘎嘎反制致盲", w.byId(1).blindT > 0.2f, "blindT=" + w.byId(1).blindT);
+
+        // ---- 咕咕嘎嘎：滑铲位移 + 撞人 ----
+        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w.byId(2).x = 150f;
+        before = w.byId(2).hp;
+        float x0 = w.byId(1).x;
+        shoot(w, 0.15f, 0.4f);
+        check("滑铲位移", w.byId(1).x > x0 + 90f, "x=" + w.byId(1).x);
+        check("滑铲撞人掉血", before - w.byId(2).hp > 5f, "掉了 " + (before - w.byId(2).hp));
+
+        // ---- 大肥鱼：泡水里回血 ----
+        w = make(World.W_FISH, World.W_RIFLE);
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        for (int ty = 22; ty <= 26; ty++)
+            for (int tx = 22; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
+        MapData.rebuildPatches();
+        World.P fp = w.byId(1);
+        fp.x = 32f; fp.y = 32f;
+        fp.hp = 50f;
+        idle(w, 1.2f);
+        check("大肥鱼水里回血", fp.hp > 52f, "hp=" + fp.hp);
+
+        // ---- 大肥鱼：扔鱼砸 15 ----
+        w = make(World.W_FISH, World.W_RIFLE);
+        w.byId(2).x = 520f;
+        before = w.byId(2).hp;
+        shoot(w, 0.25f, 0.0f);
+        idle(w, 1.4f);
+        dmg = before - w.byId(2).hp;
+        check("大肥鱼扔鱼命中", dmg > 10f, "掉了 " + dmg);
+
+        System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
+        System.exit(fails == 0 ? 0 : 1);
+    }
+}

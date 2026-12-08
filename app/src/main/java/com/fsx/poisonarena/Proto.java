@@ -10,6 +10,8 @@ import java.io.IOException;
 public final class Proto {
     public static final int HELLO = 1;   // C->S 昵称
     public static final int INPUT = 2;   // C->S 一帧操作
+    public static final int CLASS = 3;   // C->S 选角色（选人界面）
+    public static final int READY = 4;   // C->S 大厅准备 / 取消准备
     public static final int WELCOME = 10; // S->C 分配 id
     public static final int LOBBY = 11;   // S->C 大厅名单
     public static final int SNAP = 12;    // S->C 世界快照

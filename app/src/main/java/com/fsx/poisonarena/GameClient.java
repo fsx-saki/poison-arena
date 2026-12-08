@@ -31,6 +31,11 @@ public class GameClient implements Session {
     volatile List<Result> results;
     volatile String err;
     boolean welcome;
+    volatile int myClass;
+    volatile int lobbyState;
+    volatile int readyN, pickedN, totalN;
+    volatile boolean meReady;
+    volatile boolean mePicked;
 
     public void connect(String ip, String name) throws IOException {
         Socket sk = new Socket();
@@ -60,18 +65,42 @@ public class GameClient implements Session {
                 if (type == Proto.WELCOME) {
                     myId = f.readUnsignedByte();
                 } else if (type == Proto.LOBBY) {
+                    int st = f.readUnsignedByte();
                     int n = f.readUnsignedByte();
                     List<String> l = new ArrayList<String>();
+                    int rn = 0, pn = 0;
                     for (int i = 0; i < n; i++) {
-                        f.readUnsignedByte();
+                        int pid = f.readUnsignedByte();
                         String nm = f.readUTF();
                         f.readBoolean();
-                        l.add(nm);
+                        int wp = f.readUnsignedByte();
+                        boolean rdy = f.readBoolean();
+                        boolean pk = f.readBoolean();
+                        if (rdy) rn++;
+                        if (pk) pn++;
+                        if (pid == myId) {
+                            myClass = wp;
+                            meReady = rdy;
+                            mePicked = pk;
+                        }
+                        StringBuilder sb = new StringBuilder(nm);
+                        if (st == World.SELECT) {
+                            sb.append("  ·  ").append(World.weaponName(wp));
+                            sb.append(pk ? "  ✔ 已选" : "  … 选人中");
+                        } else {
+                            sb.append(rdy ? "  ✔ 已准备" : "  … 等待准备");
+                        }
+                        l.add(sb.toString());
                     }
+                    lobbyState = st;
+                    readyN = rn;
+                    pickedN = pn;
+                    totalN = n;
                     lobby = l;
                 } else if (type == Proto.SNAP) {
                     Snap ns = new Snap();
                     GameServer.readSnap(f, ns);
+                    if (ns.hasMap) MapData.setFrom(ns.tiles, ns.mapVer);
                     if (ns.state != World.OVER) over = false;
                     snap = ns;
                 } else if (type == Proto.OVER) {
@@ -85,12 +114,46 @@ public class GameClient implements Session {
                 }
             }
         } catch (IOException e) {
-            if (running) err = "与房主断开连接";
+            if (running) err = "和房主断开了";
             Log.i("PA", "client read end: " + e);
         } finally {
             running = false;
         }
     }
+
+    public void setReady(final boolean r) {
+        if (out == null || !running) return;
+        meReady = r;
+        try {
+            byte[] b = Proto.frame(Proto.READY, new Proto.Body() {
+                public void write(DataOutputStream d) throws IOException { d.writeBoolean(r); }
+            });
+            synchronized (this) {
+                out.write(b);
+                out.flush();
+            }
+        } catch (IOException e) {
+            running = false;
+        }
+    }
+
+    public boolean isReady() { return meReady; }
+
+    public void pick(int w) {
+        mePicked = true;
+        myClass = Math.abs(w) % World.WEAPONS.length;
+        setClass(w);
+    }
+
+    public boolean iAmPicked() { return mePicked; }
+
+    public int lobbyState() { return lobbyState; }
+
+    public int readyCount() { return readyN; }
+
+    public int pickedCount() { return pickedN; }
+
+    public int playerCount() { return totalN; }
 
     public void sendInput(Input in) {
         if (out == null || !running) return;
@@ -101,6 +164,7 @@ public class GameClient implements Session {
                     d.writeFloat(in.my);
                     d.writeFloat(in.ax);
                     d.writeFloat(in.ay);
+                    d.writeBoolean(in.fire);
                     d.writeBoolean(in.shield);
                 }
             });
@@ -113,6 +177,25 @@ public class GameClient implements Session {
             Log.i("PA", "client send failed: " + e);
         }
     }
+
+    public void setClass(int w) {
+        myClass = Math.abs(w) % World.WEAPONS.length;
+        if (out == null || !running) return;
+        final int ww = myClass;
+        try {
+            byte[] b = Proto.frame(Proto.CLASS, new Proto.Body() {
+                public void write(DataOutputStream d) throws IOException { d.writeByte(ww); }
+            });
+            synchronized (this) {
+                out.write(b);
+                out.flush();
+            }
+        } catch (IOException e) {
+            running = false;
+        }
+    }
+
+    public int myClass() { return myClass; }
 
     public Snap snap() { return snap; }
 

@@ -1,8 +1,17 @@
 package com.fsx.poisonarena;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -34,7 +43,15 @@ public class MainActivity extends Activity {
     GameView gv;
 
     TextView lobbyPlayers, lobbyInfo, lobbyHint;
-    boolean inLobby;
+    boolean inLobby, inSelect;
+    TextView readyBtn, selectHint, selectCount, confirmBtn;
+    View selectList;
+    LinearLayout selectInfo;
+    PortraitView portrait;
+    SelectBg selectBg;
+    View[] cardViews;
+    int selKind = -1;
+    String inSelectKey = "";
     Runnable lobbyPoll;
     boolean inGame;
     boolean resultShown;
@@ -45,6 +62,9 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().permitAll().build());
+        // 调试：只带 --ez grassdemo true 启动时才用演示地图，否则一律正常随机图
+        World.demoGrass = getIntent() != null
+                && getIntent().getBooleanExtra("grassdemo", false);
         prefs = getSharedPreferences("pa", MODE_PRIVATE);
         myName = prefs.getString("name", "玩家" + (100 + (int) (Math.random() * 800)));
         root = new FrameLayout(this);
@@ -96,10 +116,10 @@ public class MainActivity extends Activity {
 
         LinearLayout p = panel(380);
 
-        TextView title = Ui.text(this, "毒圈竞技场", 34, 0xFF3DDC84, true);
+        TextView title = Ui.text(this, "神人vs入机", 34, 0xFF3DDC84, true);
         title.setGravity(Gravity.CENTER);
         p.addView(title);
-        TextView sub = Ui.text(this, "局域网 · 俯视 2.5D · 举盾 / 射击 / 缩圈", 13, 0xFF8B97A6, false);
+        TextView sub = Ui.text(this, "同一 WiFi 联机，俯视 2.5D，七个角色，有草丛也有水", 13, 0xFF8B97A6, false);
         sub.setGravity(Gravity.CENTER);
         p.addView(sub);
         p.addView(Ui.spacer(this, 20));
@@ -133,7 +153,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 58)));
 
         p.addView(Ui.spacer(this, 14));
-        TextView hint = Ui.text(this, "同一 WiFi 下 2~8 人 · 一人建房其余加入", 12, 0xFF6B7684, false);
+        TextView hint = Ui.text(this, "同一 WiFi 2~8 人，一人建房，其余加入", 12, 0xFF6B7684, false);
         hint.setGravity(Gravity.CENTER);
         p.addView(hint);
 
@@ -169,7 +189,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         p.addView(title);
         p.addView(Ui.spacer(this, 8));
-        TextView tip = Ui.text(this, "自动扫描同一 WiFi 下正在等待的房间", 12, 0xFF8B97A6, false);
+        TextView tip = Ui.text(this, "自动扫描同一 WiFi 里还在等人的房间", 12, 0xFF8B97A6, false);
         tip.setGravity(Gravity.CENTER);
         p.addView(tip);
         p.addView(Ui.spacer(this, 12));
@@ -227,7 +247,7 @@ public class MainActivity extends Activity {
                     public void run() {
                         listBox.removeAllViews();
                         if (rooms.isEmpty()) {
-                            listBox.addView(Ui.text(MainActivity.this, "没扫到房间，可手动输入房主 IP", 14, 0xFF8B97A6, false));
+                            listBox.addView(Ui.text(MainActivity.this, "没扫到，可以直接填房主 IP", 14, 0xFF8B97A6, false));
                             return;
                         }
                         for (final GameClient.Room r : rooms) {
@@ -261,7 +281,7 @@ public class MainActivity extends Activity {
                     c.connect(ip, myName);
                 } catch (Exception e) {
                     ui.post(new Runnable() {
-                        public void run() { toast("连接失败，检查是否同一 WiFi / IP 是否正确"); }
+                        public void run() { toast("连不上，确认在同一个 WiFi、IP 没填错"); }
                     });
                     return;
                 }
@@ -276,35 +296,40 @@ public class MainActivity extends Activity {
 
     // ---------------- 房间 ----------------
     void showLobby(final boolean isHost) {
+        if (gv != null) { gv.stop(); gv = null; }
         clearRoot();
         inLobby = true;
-        LinearLayout p = panel(500);
+        inSelect = false;
+        LinearLayout p = panel(560);
+        p.setPadding(Ui.dp(this, 26), Ui.dp(this, 10), Ui.dp(this, 26), Ui.dp(this, 10));
 
-        TextView title = Ui.text(this, isHost ? "房间已创建" : "已加入房间", 26, 0xFFE6EDF3, true);
+        TextView title = Ui.text(this, isHost ? "房间已创建" : "已加入房间", 22, 0xFFE6EDF3, true);
         title.setGravity(Gravity.CENTER);
         p.addView(title);
-        p.addView(Ui.spacer(this, 6));
+        p.addView(Ui.spacer(this, 4));
 
         String ipText = isHost ? ("本机 IP  " + GameClient.localIp() + "   端口 " + Proto.PORT_TCP)
                 : "已连接房主";
         lobbyInfo = Ui.text(this, ipText, 13, 0xFF8B97A6, false);
         lobbyInfo.setGravity(Gravity.CENTER);
         p.addView(lobbyInfo);
-        p.addView(Ui.spacer(this, 10));
+        p.addView(Ui.spacer(this, 8));
 
         lobbyPlayers = Ui.text(this, "", 15, 0xFFE6EDF3, false);
         lobbyPlayers.setGravity(Gravity.START);
         lobbyPlayers.setPadding(Ui.dp(this, 18), Ui.dp(this, 12), Ui.dp(this, 18), Ui.dp(this, 12));
         lobbyPlayers.setBackground(Ui.round(0xFF10161D, Ui.dp(this, 16)));
+        lobbyPlayers.setMinHeight(Ui.dp(this, 72));
+        lobbyPlayers.setTextSize(14);
+        lobbyPlayers.setLineSpacing(Ui.dp(this, 6), 1f);
         p.addView(lobbyPlayers, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 118)));
-        p.addView(Ui.spacer(this, 8));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        p.addView(Ui.spacer(this, 6));
 
-        lobbyHint = Ui.text(this, isHost ? "等人进来后点开始。人少可以补机器人。" : "等待房主开始…",
-                13, 0xFF6B7684, false);
+        lobbyHint = Ui.text(this, "全部准备后进选角", 12, 0xFF6B7684, false);
         lobbyHint.setGravity(Gravity.CENTER);
         p.addView(lobbyHint);
-        p.addView(Ui.spacer(this, 12));
+        p.addView(Ui.spacer(this, 10));
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -316,21 +341,18 @@ public class MainActivity extends Activity {
                     refreshLobby();
                 }
             });
-            TextView start = Ui.button(this, "开始游戏", 0xFF3DDC84, 0xFF06210F);
-            start.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    server.startMatch();
-                }
-            });
-            row.addView(bot, new LinearLayout.LayoutParams(0, Ui.dp(this, 54), 1f));
-            row.addView(start, new LinearLayout.LayoutParams(0, Ui.dp(this, 54), 1.4f));
-        } else {
-            TextView leave = Ui.ghostButton(this, "离开", 0xFFB8C2CE);
-            leave.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { showMenu(); }
-            });
-            row.addView(leave, new LinearLayout.LayoutParams(0, Ui.dp(this, 54), 1f));
+            row.addView(bot, new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1f));
+            row.addView(Ui.spacer(this, 6), new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
         }
+        readyBtn = Ui.button(this, "准备", 0xFF3DDC84, 0xFF06210F);
+        readyBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (session == null) return;
+                session.setReady(!session.isReady());
+                refreshLobby();
+            }
+        });
+        row.addView(readyBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1.4f));
         p.addView(row);
         p.addView(Ui.spacer(this, 8));
 
@@ -339,15 +361,22 @@ public class MainActivity extends Activity {
             public void onClick(View v) { showMenu(); }
         });
         p.addView(quit, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 48)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 50)));
 
-        root.addView(p);
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout holder = new LinearLayout(this);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        holder.setGravity(Gravity.CENTER);
+        holder.addView(p);
+        sv.addView(holder);
+        root.addView(sv);
         refreshLobby();
 
         lobbyPoll = new Runnable() {
             public void run() {
                 if (!inLobby) return;
-                refreshLobby();
                 if (session != null) {
                     String err = session.error();
                     if (err != null) {
@@ -356,15 +385,325 @@ public class MainActivity extends Activity {
                         return;
                     }
                     Snap s = session.snap();
-                    if (s != null && s.state != World.LOBBY) {
+                    boolean playing = s != null
+                            && (s.state == World.COUNTDOWN_S || s.state == World.PLAYING);
+                    if (playing) {
                         startGameView();
                         return;
                     }
+                    int st = session.lobbyState();
+                    if (s != null && s.state == World.SELECT) st = World.SELECT;
+                    if (st == World.SELECT) {
+                        if (!inSelect) showSelect();
+                        else refreshSelect();
+                    } else {
+                        if (inSelect) showLobby(server != null);
+                        else refreshLobby();
+                    }
                 }
-                ui.postDelayed(this, 350);
+                ui.postDelayed(this, 300);
             }
         };
-        ui.postDelayed(lobbyPoll, 350);
+        ui.postDelayed(lobbyPoll, 300);
+    }
+
+    // ---------- 选角色（王者荣耀式：左边大立绘，右边角色卡） ----------
+    static final java.util.HashMap<Integer, android.graphics.Bitmap> memeCache = new java.util.HashMap<>();
+
+    static android.graphics.Bitmap memeBitmap(Context ctx, int kind) {
+        int k = Math.abs(kind) % World.WEAPONS.length;
+        if (!World.isMeme(k)) return null;
+        android.graphics.Bitmap b = memeCache.get(k);
+        if (b != null && !b.isRecycled()) return b;
+        try {
+            int rid = ctx.getResources().getIdentifier(World.memePic(k), "drawable", ctx.getPackageName());
+            if (rid == 0) return null;
+            b = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), rid);
+            if (b != null) memeCache.put(k, b);
+        } catch (Throwable e) {
+            return null;
+        }
+        return b;
+    }
+
+    static int roleColor(int k) {
+        switch (Math.abs(k) % World.WEAPONS.length) {
+            case World.W_SNIPER: return 0xFF80D8FF;
+            case World.W_SHOTGUN: return 0xFFFFAB91;
+            case World.W_GRENADE: return 0xFFA5D6A7;
+            case World.W_FLAME: return 0xFFFFB74D;
+            case World.W_FROG: return 0xFFFFE066;
+            case World.W_PRIEST: return 0xFFFFF59D;
+            case World.W_SAUCE: return 0xFFC97B4A;
+            case World.W_GARLIC: return 0xFFB7DF6A;
+            case World.W_DOGE: return 0xFFE0B060;
+            case World.W_HAJIMI: return 0xFFF0B27A;
+            case World.W_PING: return 0xFFFFF0A0;
+            case World.W_BALL: return 0xFFF2A03C;
+            case World.W_PENGUIN: return 0xFF9FD8E8;
+            case World.W_FISH: return 0xFF7EA6E0;
+            default: return 0xFFFFE082;
+        }
+    }
+
+    void showSelect() {
+        clearRoot();
+        inLobby = true;
+        inSelect = true;
+        inSelectKey = "";
+        selKind = -1;
+
+        FrameLayout stage = new FrameLayout(this);
+        root.addView(stage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        selectBg = new SelectBg(this);
+        stage.addView(selectBg, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(Ui.dp(this, 22), Ui.dp(this, 10), Ui.dp(this, 22), Ui.dp(this, 10));
+        stage.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 顶栏
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = Ui.text(this, "选择角色", 24, 0xFFFFFFFF, true);
+        head.addView(title);
+        View hs = new View(this);
+        head.addView(hs, new LinearLayout.LayoutParams(0, 1, 1f));
+        selectCount = Ui.text(this, "", 17, 0xFFB9C7D6, true);
+        head.addView(selectCount);
+        col.addView(head);
+
+        // 主体
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        col.addView(body, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setGravity(Gravity.CENTER_HORIZONTAL);
+        portrait = new PortraitView(this);
+        portrait.setKind(selKind);
+        left.addView(portrait, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        selectInfo = new LinearLayout(this);
+        selectInfo.setOrientation(LinearLayout.VERTICAL);
+        selectInfo.setPadding(0, Ui.dp(this, 4), 0, 0);
+        left.addView(selectInfo, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        body.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.05f));
+
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(4);
+        grid.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        selectList = grid;
+
+        cardViews = new View[World.WEAPONS.length];
+        for (int i = 0; i < World.WEAPONS.length; i++) {
+            View card = roleCard(i);
+            cardViews[i] = card;
+            android.widget.GridLayout.LayoutParams glp = new android.widget.GridLayout.LayoutParams();
+            glp.width = 0;
+            glp.height = Ui.dp(this, 54);
+            glp.columnSpec = android.widget.GridLayout.spec(i % 4, 1f);
+            glp.rowSpec = android.widget.GridLayout.spec(i / 4);
+            glp.setMargins(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
+            grid.addView(card, glp);
+        }
+        body.addView(selectList, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f));
+
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(0, Ui.dp(this, 4), 0, 0);
+
+        selectHint = Ui.text(this, "", 13, 0xFF8FA2B5, false);
+        selectHint.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(selectHint, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        confirmBtn = Ui.button(this, "确 定", 0xFF3DDC84, 0xFF06210F);
+        confirmBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        confirmBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (session == null || session.iAmPicked()) return;
+                session.pick(selKind < 0 ? 0 : selKind);
+                inSelectKey = "";
+                refreshSelect();
+            }
+        });
+        foot.addView(confirmBtn, new LinearLayout.LayoutParams(
+                Ui.dp(this, 132), Ui.dp(this, 46)));
+        col.addView(foot);
+
+        refreshSelect();
+    }
+
+    void refreshSelect() {
+        if (selectList == null || session == null) return;
+        int cur = Math.abs(session.myClass()) % World.WEAPONS.length;
+        boolean picked = session.iAmPicked();
+        int pc = session.pickedCount(), tc = session.playerCount();
+        String key = cur + "/" + (picked ? 1 : 0) + "/" + pc + "/" + tc + "/" + selKind;
+        if (key.equals(inSelectKey)) return;
+        inSelectKey = key;
+
+        // 已经确定：锁定显示自己那一张；还没确定就跟着当前浏览走
+        if (picked) selKind = cur;
+        if (selKind < 0) selKind = cur;
+
+        if (selectCount != null) {
+            selectCount.setText("已选 " + pc + " / " + tc);
+        }
+        selectHint.setText(picked
+                ? "已确定，等其他人选完就开打（机器人随机选）"
+                : "点卡片预览，按右下「确定」锁定，锁定后不能改");
+        if (confirmBtn != null) {
+            confirmBtn.setText(picked ? "已确定" : "确 定");
+            confirmBtn.setBackground(Ui.round(picked ? 0xFF1B2A22 : 0xFF3DDC84, Ui.dp(this, 26)));
+            confirmBtn.setTextColor(picked ? 0xFF6F8A7C : 0xFF06210F);
+        }
+
+        if (portrait != null) portrait.setKind(selKind);
+        if (selectBg != null) selectBg.setKind(selKind);
+        buildInfo(selKind, picked && selKind == cur);
+
+        for (int i = 0; i < cardViews.length; i++) {
+            styleCard(cardViews[i], i, picked && i == cur, i == selKind && !picked);
+        }
+    }
+
+    /** 左下角：名字 + 定位 + 三条数值 */
+    void buildInfo(int kind, boolean locked) {
+        World.Weapon w = World.WEAPONS[kind];
+        selectInfo.removeAllViews();
+        int col = roleColor(kind);
+
+        LinearLayout nm = new LinearLayout(this);
+        nm.setOrientation(LinearLayout.HORIZONTAL);
+        nm.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = Ui.text(this, w.name, 27, col, true);
+        nm.addView(name);
+        if (locked) {
+            TextView tag = Ui.text(this, "  已锁定", 13, 0xFF3DDC84, true);
+            nm.addView(tag);
+        }
+        selectInfo.addView(nm);
+
+        TextView desc = Ui.text(this, w.desc, 13, 0xFFA9B7C6, false);
+        desc.setLineSpacing(Ui.dp(this, 1), 1f);
+        selectInfo.addView(desc);
+        selectInfo.addView(Ui.spacer(this, 6));
+
+        float dmgScore = Math.min(1f, w.dmg * Math.max(1, w.pellets) / 34f);
+        float rateScore = Math.min(1f, 0.55f / Math.max(0.08f, w.cd));
+        float rangeScore;
+        if (w.special == World.SP_WAVE) rangeScore = 0.46f;
+        else if (w.special == World.SP_LOB) rangeScore = 0.62f;
+        else rangeScore = Math.min(1f, w.speed * w.life / 950f);
+        selectInfo.addView(statBar("伤害", dmgScore, kind), barLp());
+        selectInfo.addView(statBar("攻速", rateScore, kind), barLp());
+        selectInfo.addView(statBar("射程", rangeScore, kind), barLp());
+    }
+
+    LinearLayout.LayoutParams barLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 24));
+        lp.topMargin = Ui.dp(this, 3);
+        return lp;
+    }
+
+    View statBar(String label, float v, int kind) {
+        StatBar b = new StatBar(this);
+        b.label = label;
+        b.value = Math.max(0.06f, Math.min(1f, v));
+        b.color = roleColor(kind);
+        return b;
+    }
+
+    /** 右侧一张角色卡（图标 + 名字 + 一句话 + 已选标记） */
+    View roleCard(final int idx) {
+        final World.Weapon w = World.WEAPONS[idx];
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(this, 6), Ui.dp(this, 3), Ui.dp(this, 4), Ui.dp(this, 3));
+
+        RoleIcon icon = new RoleIcon(this);
+        icon.kind = idx;
+        row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30)));
+
+        LinearLayout txt = new LinearLayout(this);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        txt.setPadding(Ui.dp(this, 6), 0, 0, 0);
+        TextView nm = Ui.text(this, w.name, 12, 0xFFEDF3F9, true);
+        nm.setSingleLine(true);
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView sub = Ui.text(this, shortDesc(idx), 9, 0xFF8FA0B2, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        txt.addView(nm);
+        txt.addView(sub);
+        row.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = Ui.text(this, "", 10, 0xFF7CF5B0, true);
+        badge.setGravity(Gravity.CENTER);
+        row.addView(badge, new LinearLayout.LayoutParams(Ui.dp(this, 0), Ui.dp(this, 18)));
+        row.setTag(badge);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (session == null || session.iAmPicked()) {
+                    if (session != null && session.iAmPicked()) toast("已经确定了，不能改");
+                    return;
+                }
+                selKind = idx;
+                inSelectKey = "";
+                refreshSelect();
+            }
+        });
+        return row;
+    }
+
+    static String shortDesc(int idx) {
+        switch (idx) {
+            case World.W_RIFLE: return "按住连射";
+            case World.W_SNIPER: return "远程穿透";
+            case World.W_SHOTGUN: return "近身轰退";
+            case World.W_GRENADE: return "摇杆投掷";
+            case World.W_FLAME: return "火球留火场";
+            case World.W_FROG: return "蓄力冲击波";
+            case World.W_PRIEST: return "三层印记引爆";
+            case World.W_SAUCE: return "砸完留酱";
+            case World.W_GARLIC: return "缴械两秒";
+            case World.W_DOGE: return "扇面吼";
+            case World.W_HAJIMI: return "哈三下炸毛";
+            case World.W_PING: return "鸣笛照草";
+            case World.W_BALL: return "拐角弹球";
+            case World.W_PENGUIN: return "滑铲撞人";
+            case World.W_FISH: return "水里回血";
+            default: return "";
+        }
+    }
+
+    void styleCard(View v, int idx, boolean mine, boolean viewing) {
+        android.graphics.drawable.GradientDrawable bg = Ui.round(
+                mine ? 0xFF143726 : viewing ? 0xFF1A2330 : 0xCC131A22, Ui.dp(this, 14));
+        if (mine) bg.setStroke(Ui.dp(this, 2), 0xFF3DDC84);
+        else if (viewing) bg.setStroke(Ui.dp(this, 1), roleColor(idx) & 0x66FFFFFF);
+        else bg.setStroke(Ui.dp(this, 1), 0x22FFFFFF);
+        v.setBackground(bg);
+        Object tag = v.getTag();
+        if (tag instanceof TextView) {
+            TextView badge = (TextView) tag;
+            badge.setText(mine ? "已选" : "");
+        }
     }
 
     void refreshLobby() {
@@ -373,17 +712,19 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         int i = 1;
         for (String n : names) {
-            sb.append(i++).append(".  ").append(n);
-            if (session.myId() >= 0) {
-                // 自己不加标记，避免和名字冲突
-            }
-            sb.append('\n');
+            sb.append(i++).append(".  ").append(n).append('\n');
         }
         if (names.isEmpty()) sb.append("连接中…\n");
         lobbyPlayers.setText(sb.toString().trim());
         if (lobbyHint != null) {
-            lobbyHint.setText(names.size() + " / " + Proto.MAXP + " 人"
-                    + (server != null ? " · 点开始进入对局" : " · 等待房主开始"));
+            lobbyHint.setText(session.readyCount() + " / " + session.playerCount()
+                    + " 已准备 · 全部准备后进选角");
+        }
+        if (readyBtn != null) {
+            boolean r = session.isReady();
+            readyBtn.setText(r ? "取消准备" : "准备");
+            readyBtn.setBackground(Ui.round(r ? 0xFF2A3340 : 0xFF3DDC84, Ui.dp(this, 26)));
+            readyBtn.setTextColor(r ? 0xFFB8C2CE : 0xFF06210F);
         }
     }
 
@@ -426,7 +767,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         p.addView(title);
         p.addView(Ui.spacer(this, 4));
-        TextView sub = Ui.text(this, "按存活时间排序，时间相同看伤害", 11, 0xFF8B97A6, false);
+        TextView sub = Ui.text(this, "按存活时间排，时间一样看伤害", 11, 0xFF8B97A6, false);
         sub.setGravity(Gravity.CENTER);
         p.addView(sub);
         p.addView(Ui.spacer(this, 10));
@@ -455,15 +796,15 @@ public class MainActivity extends Activity {
             TextView again = Ui.button(this, "再来一局", 0xFF3DDC84, 0xFF06210F);
             again.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    server.startMatch();
-                    startGameView();
+                    server.rematch();
+                    showLobby(true);
                 }
             });
             row.addView(again, new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1.2f));
         } else {
-            TextView again = Ui.button(this, "回到对局", 0xFF3DDC84, 0xFF06210F);
+            TextView again = Ui.button(this, "回大厅", 0xFF3DDC84, 0xFF06210F);
             again.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { startGameView(); }
+                public void onClick(View v) { showLobby(false); }
             });
             row.addView(again, new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1.2f));
         }
@@ -481,11 +822,13 @@ public class MainActivity extends Activity {
                     fillResults(rows, rs, session.myId());
                     hintRef.setText("");
                 }
-                // 房主开了下一局 → 自动回到对局（tick 会被 startMatch 归零，不能靠 tick 判断）
+                // 房主点了再来一局 → 回大厅重新准备 / 选人
                 Snap s = session.snap();
-                if (s != null && s.state != World.OVER) {
-                    resultShown = true;
-                    startGameView();
+                if (s != null && s.state == World.LOBBY) {
+                    resultShown = false;
+                    inGame = false;
+                    if (gv != null) { gv.stop(); gv = null; }
+                    showLobby(server != null);
                     return;
                 }
                 ui.postDelayed(this, 400);
@@ -588,5 +931,366 @@ public class MainActivity extends Activity {
         if (resultPoll != null) ui.removeCallbacks(resultPoll);
         if (gv != null) gv.stop();
         if (session != null) session.close();
+    }
+
+    // ==================== 选角色界面用到的自绘控件 ====================
+
+    static int lerpColor(int a, int b, float f) {
+        int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
+        int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
+        int r = (int) (ar + (br - ar) * f);
+        int g = (int) (ag + (bg - ag) * f);
+        int bl = (int) (ab + (bb - ab) * f);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    /** 背景：深色 + 角色色的柔光，随选中角色变色 */
+    static class SelectBg extends View {
+        int kind = 0;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        RadialGradient grad;
+        int gw = -1, gh = -1, gk = -1;
+
+        SelectBg(Context c) { super(c); }
+
+        void setKind(int k) { if (k != kind) { kind = k; invalidate(); } }
+
+        protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            c.drawColor(0xFF070A0E);
+            if (grad == null || gw != w || gh != h || gk != kind) {
+                int rgb = roleColor(kind) & 0xFFFFFF;
+                grad = new RadialGradient(w * 0.33f, h * 0.70f, Math.max(w, h) * 0.62f,
+                        new int[]{(rgb | 0x66000000), (rgb | 0x26000000), 0x00000000},
+                        new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
+                gw = w; gh = h; gk = kind;
+            }
+            p.setShader(grad);
+            c.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+            p.setColor(0x88000000);
+            c.drawRect(0, 0, w, h * 0.12f, p);
+            c.drawRect(0, h * 0.88f, w, h, p);
+        }
+    }
+
+    /** 大立绘：用几何图形画一个和游戏里同款的角色（无图片资源） */
+    static class PortraitView extends View {
+        int kind = 0;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF rect = new RectF();
+
+        PortraitView(Context c) { super(c); }
+
+        void setKind(int k) { if (k != kind) { kind = k; invalidate(); } }
+
+        void rr(Canvas c, float x0, float y0, float x1, float y1, float r, int col) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(col);
+            rect.set(x0, y0, x1, y1);
+            c.drawRoundRect(rect, r, r, p);
+        }
+
+        void circle(Canvas c, float x, float y, float r, int col) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(col);
+            c.drawCircle(x, y, r, p);
+        }
+
+        void line(Canvas c, float x0, float y0, float x1, float y1, float wd, int col) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(wd);
+            p.setColor(col);
+            c.drawLine(x0, y0, x1, y1, p);
+            p.setStrokeCap(Paint.Cap.BUTT);
+        }
+
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            if (w < 40 || h < 40) return;
+            long now = SystemClock.uptimeMillis();
+            float cx = w * 0.48f;
+            float by = h * 0.95f;
+            float u = Math.min(w * 0.23f, h * 0.27f);
+            int col = roleColor(kind);
+
+            // 背后的柱状柔光
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 7; i >= 1; i--) {
+                float k = i / 7f;
+                p.setColor(((int) (14 + 8 * (1 - k))) << 24 | (col & 0xFFFFFF));
+                rect.set(cx - u * 2.4f * k, by - u * 4.2f * k, cx + u * 2.4f * k, by);
+                c.drawOval(rect, p);
+            }
+            // 脚下光圈
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x88000000);
+            rect.set(cx - u * 1.6f, by - u * 0.30f, cx + u * 1.6f, by + u * 0.30f);
+            c.drawOval(rect, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1.6f, u * 0.045f));
+            p.setColor((col & 0xFFFFFF) | 0xBB000000);
+            c.drawOval(rect, p);
+
+            android.graphics.Bitmap mb = memeBitmap(getContext(), kind);
+            if (mb != null) {
+                float th = u * (kind == World.W_SAUCE ? 2.1f : 3.5f);
+                float tw = th * mb.getWidth() / mb.getHeight();
+                float bob = (float) Math.sin(now * 0.0022f) * u * 0.05f;
+                p.setStyle(Paint.Style.FILL);
+                p.setFilterBitmap(true);
+                rect.set(cx - tw / 2f, by - u * 0.28f - th + bob, cx + tw / 2f, by - u * 0.28f + bob);
+                c.drawBitmap(mb, null, rect, p);
+            } else {
+                drawBody(c, cx, by, u, col, now);
+            }
+            postInvalidateDelayed(90);
+        }
+
+        void drawBody(Canvas c, float cx, float by, float u, int col, long now) {
+            int headCol = lerpColor(col, 0xFFFFFFFF, 0.34f);
+            int dark = 0xFF11161D;
+
+            if (kind == World.W_FROG) {
+                // 奶蛙：黄色圆胖身体 + 绿色大眼 + 咧嘴笑
+                int skin = 0xFFFFE066;
+                rr(c, cx - u * 1.15f, by - u * 1.62f, cx + u * 1.15f, by, u * 1.10f, skin);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFFFFF3BF);
+                rect.set(cx - u * 0.68f, by - u * 1.06f, cx + u * 0.68f, by - u * 0.10f);
+                c.drawOval(rect, p);
+                float ey = by - u * 1.66f, ed = u * 0.52f, er = u * 0.40f;
+                circle(c, cx - ed, ey, er, 0xFF7AC943);
+                circle(c, cx + ed, ey, er, 0xFF7AC943);
+                circle(c, cx - ed, ey, er * 0.54f, 0xFFFFFFFF);
+                circle(c, cx + ed, ey, er * 0.54f, 0xFFFFFFFF);
+                circle(c, cx - ed + er * 0.14f, ey, er * 0.25f, 0xFF10240C);
+                circle(c, cx + ed + er * 0.14f, ey, er * 0.25f, 0xFF10240C);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(u * 0.075f);
+                p.setColor(0xFF402E0A);
+                rect.set(cx - u * 0.50f, by - u * 0.96f, cx + u * 0.50f, by - u * 0.42f);
+                c.drawArc(rect, 16f, 148f, false, p);
+                // 两只小手
+                circle(c, cx - u * 1.14f, by - u * 0.62f, u * 0.16f, skin);
+                circle(c, cx + u * 1.14f, by - u * 0.62f, u * 0.16f, skin);
+                return;
+            }
+
+            // 腿
+            rr(c, cx - u * 0.44f, by - u * 0.64f, cx - u * 0.06f, by, u * 0.16f,
+                    lerpColor(col, dark, 0.6f));
+            rr(c, cx + u * 0.06f, by - u * 0.64f, cx + u * 0.44f, by, u * 0.16f,
+                    lerpColor(col, dark, 0.6f));
+            // 身体（宽窄按角色区分）
+            float bw = kind == World.W_SHOTGUN ? 1.02f
+                    : kind == World.W_SNIPER ? 0.74f
+                    : kind == World.W_GRENADE ? 1.00f : 0.90f;
+            rr(c, cx - u * bw, by - u * 2.02f, cx + u * bw, by - u * 0.46f, u * 0.44f, col);
+            // 头
+            circle(c, cx, by - u * 2.44f, u * 0.56f, headCol);
+            // 眼睛
+            circle(c, cx - u * 0.20f, by - u * 2.48f, u * 0.075f, dark);
+            circle(c, cx + u * 0.20f, by - u * 2.48f, u * 0.075f, dark);
+
+            switch (kind) {
+                case World.W_RIFLE:
+                    line(c, cx + u * 0.42f, by - u * 1.46f, cx + u * 1.62f, by - u * 1.72f,
+                            u * 0.19f, 0xFF313B47);
+                    line(c, cx + u * 1.18f, by - u * 1.63f, cx + u * 1.62f, by - u * 1.72f,
+                            u * 0.13f, col);
+                    break;
+                case World.W_SNIPER:
+                    line(c, cx + u * 0.40f, by - u * 1.42f, cx + u * 2.25f, by - u * 1.60f,
+                            u * 0.13f, 0xFF313B47);
+                    circle(c, cx + u * 0.95f, by - u * 1.50f, u * 0.13f, 0xFF80D8FF);
+                    // 兜帽
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(lerpColor(col, dark, 0.35f));
+                    pathReset(cx - u * 0.70f, by - u * 2.40f, cx + u * 0.70f, by - u * 2.40f);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(u * 0.22f);
+                    p.setColor(lerpColor(col, dark, 0.25f));
+                    rect.set(cx - u * 0.66f, by - u * 3.00f, cx + u * 0.66f, by - u * 1.80f);
+                    c.drawArc(rect, 200f, 140f, false, p);
+                    break;
+                case World.W_SHOTGUN:
+                    line(c, cx + u * 0.45f, by - u * 1.44f, cx + u * 1.30f, by - u * 1.56f,
+                            u * 0.34f, 0xFF313B47);
+                    line(c, cx + u * 1.24f, by - u * 1.55f, cx + u * 1.30f, by - u * 1.56f,
+                            u * 0.30f, col);
+                    break;
+                case World.W_GRENADE:
+                    // 胸前的包 + 引线
+                    circle(c, cx + u * 0.02f, by - u * 1.05f, u * 0.34f, 0xFF6D4C41);
+                    line(c, cx + u * 0.18f, by - u * 1.32f, cx + u * 0.42f, by - u * 1.56f,
+                            u * 0.07f, 0xFFD7CCC8);
+                    circle(c, cx + u * 0.46f, by - u * 1.62f, u * 0.11f,
+                            0xFFFFB300);
+                    break;
+                case World.W_FLAME: {
+                    // 法杖 + 顶端火球（闪动）
+                    line(c, cx + u * 1.02f, by - u * 0.20f, cx + u * 1.02f, by - u * 2.10f,
+                            u * 0.10f, 0xFF4E4034);
+                    float f = 0.82f + 0.18f * (float) Math.sin(now * 0.009f);
+                    circle(c, cx + u * 1.02f, by - u * 2.22f, u * 0.40f * f, 0x66FF7043);
+                    circle(c, cx + u * 1.02f, by - u * 2.22f, u * 0.26f * f, 0xCCFFB74D);
+                    circle(c, cx + u * 1.02f, by - u * 2.22f, u * 0.12f * f, 0xFFFFF3E0);
+                    break;
+                }
+                case World.W_PRIEST: {
+                    // 头顶光环
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(u * 0.09f);
+                    p.setColor(0xCCFFF59D);
+                    rect.set(cx - u * 0.58f, by - u * 3.04f, cx + u * 0.58f, by - u * 2.70f);
+                    c.drawOval(rect, p);
+                    // 法杖 + 十字光
+                    line(c, cx + u * 1.02f, by - u * 0.20f, cx + u * 1.02f, by - u * 2.20f,
+                            u * 0.09f, 0xFF6D5A3A);
+                    line(c, cx + u * 1.02f, by - u * 2.36f, cx + u * 1.02f, by - u * 1.96f,
+                            u * 0.08f, 0xFFFFF59D);
+                    line(c, cx + u * 0.84f, by - u * 2.16f, cx + u * 1.20f, by - u * 2.16f,
+                            u * 0.08f, 0xFFFFF59D);
+                    circle(c, cx + u * 1.02f, by - u * 2.16f, u * 0.34f, 0x33FFD54F);
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+
+        void pathReset(float x0, float y0, float x1, float y1) {
+            rect.set(x0, y0, x1, y1);
+        }
+    }
+
+    /** 数值条：左标签 + 右进度 */
+    static class StatBar extends View {
+        String label = "";
+        float value = 0.5f;
+        int color = 0xFFFFFFFF;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF rect = new RectF();
+
+        StatBar(Context c) { super(c); }
+
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            if (w < 30 || h < 8) return;
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            p.setTextSize(h * 0.60f);
+            p.setColor(0xFFC3CFDC);
+            c.drawText(label, 0, h * 0.74f, p);
+            float x0 = h * 1.85f;
+            float bh = h * 0.40f;
+            float y = (h - bh) / 2f;
+            p.setColor(0x33FFFFFF);
+            rect.set(x0, y, w, y + bh);
+            c.drawRoundRect(rect, bh / 2f, bh / 2f, p);
+            p.setColor(color);
+            rect.set(x0, y, x0 + Math.max(bh, (w - x0) * value), y + bh);
+            c.drawRoundRect(rect, bh / 2f, bh / 2f, p);
+        }
+    }
+
+    /** 角色卡左侧的小圆图标（用几何图形区分角色，不依赖图片） */
+    static class RoleIcon extends View {
+        int kind;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF rect = new RectF();
+
+        RoleIcon(Context c) { super(c); }
+
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            if (w < 8) return;
+            float cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f;
+            int col = roleColor(kind);
+            android.graphics.Bitmap mb = memeBitmap(getContext(), kind);
+            if (mb != null) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor((col & 0xFFFFFF) | 0x44000000);
+                c.drawCircle(cx, cy, r, p);
+                android.graphics.Path clip = new android.graphics.Path();
+                clip.addCircle(cx, cy, r * 0.96f, android.graphics.Path.Direction.CW);
+                c.save();
+                c.clipPath(clip);
+                float k = Math.min(w, h) * 1.02f / Math.max(mb.getWidth(), mb.getHeight());
+                float bw = mb.getWidth() * k, bh = mb.getHeight() * k;
+                p.setFilterBitmap(true);
+                rect.set(cx - bw / 2f, cy - bh / 2f + bh * 0.06f, cx + bw / 2f, cy + bh / 2f + bh * 0.06f);
+                c.drawBitmap(mb, null, rect, p);
+                c.restore();
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(Math.max(1f, r * 0.08f));
+                p.setColor((col & 0xFFFFFF) | 0xCC000000);
+                c.drawCircle(cx, cy, r * 0.94f, p);
+                return;
+            }
+            p.setStyle(Paint.Style.FILL);
+            p.setColor((col & 0xFFFFFF) | 0x33000000);
+            c.drawCircle(cx, cy, r, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1f, r * 0.08f));
+            p.setColor((col & 0xFFFFFF) | 0xCC000000);
+            c.drawCircle(cx, cy, r * 0.94f, p);
+
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(col);
+            float u = r * 0.46f;
+            p.setStrokeCap(Paint.Cap.ROUND);
+            switch (kind) {
+                case World.W_SNIPER:
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(u * 0.26f);
+                    c.drawLine(cx - u, cy + u * 0.35f, cx + u, cy - u * 0.35f, p);
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawCircle(cx + u * 0.55f, cy - u * 0.2f, u * 0.26f, p);
+                    break;
+                case World.W_SHOTGUN:
+                    for (int k = -1; k <= 1; k++)
+                        c.drawCircle(cx + k * u * 0.62f, cy, u * 0.26f, p);
+                    break;
+                case World.W_GRENADE:
+                    c.drawCircle(cx, cy + u * 0.15f, u * 0.58f, p);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(u * 0.18f);
+                    c.drawLine(cx + u * 0.1f, cy - u * 0.5f, cx + u * 0.45f, cy - u * 0.9f, p);
+                    break;
+                case World.W_FLAME: {
+                    android.graphics.Path f = new android.graphics.Path();
+                    f.moveTo(cx, cy - u);
+                    f.lineTo(cx + u * 0.72f, cy + u * 0.72f);
+                    f.lineTo(cx, cy + u * 0.30f);
+                    f.lineTo(cx - u * 0.72f, cy + u * 0.72f);
+                    f.close();
+                    c.drawPath(f, p);
+                    break;
+                }
+                case World.W_FROG:
+                    c.drawCircle(cx - u * 0.42f, cy - u * 0.15f, u * 0.36f, p);
+                    c.drawCircle(cx + u * 0.42f, cy - u * 0.15f, u * 0.36f, p);
+                    p.setColor(0xFF10240C);
+                    c.drawCircle(cx - u * 0.42f, cy - u * 0.15f, u * 0.15f, p);
+                    c.drawCircle(cx + u * 0.42f, cy - u * 0.15f, u * 0.15f, p);
+                    break;
+                case World.W_PRIEST:
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(u * 0.30f);
+                    c.drawLine(cx, cy - u * 0.7f, cx, cy + u * 0.7f, p);
+                    c.drawLine(cx - u * 0.55f, cy - u * 0.1f, cx + u * 0.55f, cy - u * 0.1f, p);
+                    break;
+                default:
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(u * 0.28f);
+                    c.drawLine(cx - u * 0.85f, cy + u * 0.3f, cx + u * 0.8f, cy - u * 0.2f, p);
+                    break;
+            }
+            p.setStrokeCap(Paint.Cap.BUTT);
+        }
     }
 }

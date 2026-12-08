@@ -3,3 +3,6 @@ build/
 *.keystore
 *.zip
 *.idsig
+tools/__pycache__/
+tools/builds/
+*.class

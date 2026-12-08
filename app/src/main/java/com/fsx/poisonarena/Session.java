@@ -10,6 +10,30 @@ public interface Session {
 
     void sendInput(Input in);
 
+    /** 大厅：准备 / 取消准备 */
+    void setReady(boolean ready);
+
+    boolean isReady();
+
+    /** 选人界面：选好这个角色（同时标记为已选） */
+    void pick(int weapon);
+
+    /** 自己是否已经确认选角 */
+    boolean iAmPicked();
+
+    /** 0=大厅 1=选人 2=倒计时 3=对局 4=结算 */
+    int lobbyState();
+
+    int readyCount();
+
+    int pickedCount();
+
+    int playerCount();
+
+    void setClass(int weapon);
+
+    int myClass();
+
     boolean isOver();
 
     List<Result> results();
