@@ -319,8 +319,6 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     // ---------- 拉取快照 ----------
     void poll() {
         Snap sn = session.snap();
-        boolean stop = SystemClock.uptimeMillis() < hitStopUntil;
-        if (stop) sn = null;
         if (sn != null && sn != cur) {
             prev = cur;
             cur = sn;
@@ -544,8 +542,13 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             } else if (k == World.EV_HEAL) {
                 spark(ex, ey, 0xFF81C784, 3);
             } else if (k == World.EV_SPLASH) {
-                spawnFx(FX_RIPPLE, ex, ey, 0.75f, 0f);
-                spawnFx(FX_TRACE, ex, ey, 0.9f, 0f, 0x889FE8FF);
+                float rr3 = Math.max(80f, Math.abs(who));
+                spawnFx(FX_RIPPLE, ex, ey, rr3 / 120f, 0f);
+                spawnFx(FX_RING, ex, ey, rr3 / 190f, 0f, 0xAA7FD8FF);
+                spawnFx(FX_SPLASH, ex, ey, rr3 / 110f, 0f);
+                spawnFx(FX_TRACE, ex, ey, 1.1f, 0f, 0x889FE8FF);
+                spark(ex, ey, 0xFF9FE8FF, 14);
+                spark(ex, ey, 0xFFFFFFFF, 6);
             } else if (k == World.EV_DMG) {
                 if (who > 0 && dnN < MAXDN) {
                     dnX[dnN] = ex + (frand(i * 9) - 0.5f) * 26f;
@@ -575,17 +578,17 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     }
 
     // ---------- 触摸 ----------
-    float shieldBtnX() { return w - 62 * dp; }
+    float shieldBtnX() { return w - 208 * dp; }
 
-    float shieldBtnY() { return 62 * dp; }
+    float shieldBtnY() { return h - 226 * dp; }
 
-    float shieldBtnR() { return 44 * dp; }
+    float shieldBtnR() { return 38 * dp; }
 
-    float skillBtnX() { return w - 154 * dp; }
+    float skillBtnX() { return w - 222 * dp; }
 
-    float skillBtnY() { return 62 * dp; }
+    float skillBtnY() { return h - 112 * dp; }
 
-    float skillBtnR() { return 44 * dp; }
+    float skillBtnR() { return 46 * dp; }
 
     boolean onShieldBtn(float x, float y) {
         float dx = x - shieldBtnX(), dy = y - shieldBtnY();
@@ -597,11 +600,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         return dx * dx + dy * dy < skillBtnR() * skillBtnR() * 1.5f;
     }
 
-    float atkBtnX() { return w - 104 * dp; }
+    float atkBtnX() { return w - 96 * dp; }
 
-    float atkBtnY() { return h - 116 * dp; }
+    float atkBtnY() { return h - 118 * dp; }
 
-    float atkBtnR() { return 62 * dp; }
+    float atkBtnR() { return 64 * dp; }
 
     boolean onAtkBtn(float x, float y) {
         float dx = x - atkBtnX(), dy = y - atkBtnY();
@@ -830,6 +833,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         drawFires(c, sn, true);
         drawAimLine(c, sn, mi, a);
         drawPoison(c, sn);
+        if (mi >= 0 && sn.alive[mi]) drawRangePreview(c, sn, mi);
         drawEntities(c, sn, a, dt, mi);
         drawFires(c, sn, false);
         drawParticles(c, 0.016f);
@@ -960,6 +964,158 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         rect.set(sx(-World.HALF), sy(-World.HALF), sx(World.HALF), sy(World.HALF));
         c.drawRect(rect, paint);
     }
+
+    // ---------- 拖动时的地面范围指示 ----------
+    void gCircle(Canvas c, float wx, float wy, float r, int fill, int line) {
+        float rx = r * s, ry = r * s * TILT;
+        float cx = sx(wx), cy = sy(wy);
+        rect.set(cx - rx, cy - ry, cx + rx, cy + ry);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(fill);
+        c.drawOval(rect, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2.5f);
+        paint.setColor(line);
+        c.drawOval(rect, paint);
+    }
+
+    void gFan(Canvas c, float wx, float wy, float angDeg, float r, float halfDeg, int fill, int line) {
+        float rx = r * s, ry = r * s * TILT;
+        float cx = sx(wx), cy = sy(wy);
+        rect.set(cx - rx, cy - ry, cx + rx, cy + ry);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(fill);
+        c.drawArc(rect, angDeg - halfDeg, halfDeg * 2f, true, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2.5f);
+        paint.setColor(line);
+        c.drawArc(rect, angDeg - halfDeg, halfDeg * 2f, true, paint);
+    }
+
+    void gLine(Canvas c, float wx, float wy, float angDeg, float len, float width, int fill, int line) {
+        double a = Math.toRadians(angDeg);
+        float ux = (float) Math.cos(a), uy = (float) Math.sin(a) * TILT;
+        float ex = sx(wx + (float) Math.cos(a) * len), ey = sy(wy + (float) Math.sin(a) * len);
+        float x0 = sx(wx), y0 = sy(wy);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(width * s);
+        paint.setColor(fill);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(x0, y0, ex, ey, paint);
+        paint.setStrokeWidth(2f);
+        paint.setColor(line);
+        c.drawLine(x0, y0, ex, ey, paint);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    /** 拖动中：把这一下的作用范围画在地上 */
+    void drawRangePreview(Canvas c, Snap sn, int mi) {
+        int kind = Math.abs(sn.weapon[mi]) % World.WEAPONS.length;
+        float px = predInit ? predX : sn.px[mi];
+        float py = predInit ? predY : sn.py[mi];
+        float faceDeg = (float) Math.toDegrees(sn.facing[mi]);
+        int fillA = 0x33FFFFFF, lineA = 0xAAFFFFFF;
+
+        if (aimPtr >= 0 || skDragLen() > 0f || sumDragLen() > 0f) {
+            // 攻击
+            if (aimPtr >= 0) {
+                float adx = aimXDir(), ady = aimYDir();
+                float al = (float) Math.sqrt(adx * adx + ady * ady);
+                float ang = al > 0.05f ? (float) Math.toDegrees(Math.atan2(ady, adx)) : faceDeg;
+                float pow = sn.charge[mi];
+                int fill = 0x33FF8A65, line = 0xCCFF8A65;
+                switch (kind) {
+                    case World.W_RIFLE: gLine(c, px, py, ang, 820f, 8f, fill, line); break;
+                    case World.W_SNIPER: gLine(c, px, py, ang, 1200f, 4f, fill, line); break;
+                    case World.W_SHOTGUN: gFan(c, px, py, ang, 620f, 22f, fill, line); break;
+                    case World.W_GRENADE: {
+                        float d = World.LOB_MIN + (World.LOB_MAX - World.LOB_MIN) * Math.min(1f, al < 0.18f ? 0.62f : al);
+                        gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * d,
+                                py + (float) Math.sin(Math.toRadians(ang)) * d, 110f, fill, line);
+                        break;
+                    }
+                    case World.W_FLAME: gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * 300f,
+                            py + (float) Math.sin(Math.toRadians(ang)) * 300f, 96f, fill, line); break;
+                    case World.W_FROG: gFan(c, px, py, ang, 250f + 250f * pow, 26f, fill, line); break;
+                    case World.W_PRIEST: gLine(c, px, py, ang, 640f, 6f, fill, line); break;
+                    case World.W_SAUCE: {
+                        float d = World.LOB_MIN + (World.LOB_MAX - World.LOB_MIN) * Math.min(1f, al < 0.18f ? 0.62f : al);
+                        gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * d,
+                                py + (float) Math.sin(Math.toRadians(ang)) * d, 62f, fill, line);
+                        break;
+                    }
+                    case World.W_GARLIC: gLine(c, px, py, ang, 760f, 10f, fill, line); break;
+                    case World.W_DOGE: gFan(c, px, py, ang, sn.combo[mi] >= 3 ? 280f : 170f, 72f, fill, line); break;
+                    case World.W_HAJIMI: if (sn.combo[mi] >= 3) gCircle(c, px, py, 200f, fill, line);
+                            else gFan(c, px, py, ang, 95f, 45f, fill, line); break;
+                    case World.W_PING: gLine(c, px, py, ang, 700f, 8f, fill, line); break;
+                    case World.W_BALL: gLine(c, px, py, ang, 520f, 8f, fill, line); break;
+                    case World.W_PENGUIN: gLine(c, px, py, ang, 167f, 44f, fill, line); break;
+                    case World.W_FISH: gFan(c, px, py, ang, 120f + 80f * pow, 62f, fill, line); break;
+                    default: break;
+                }
+            }
+            // 技能
+            if (skDragLen() > 0f) {
+                float ang = skDragLen() > 10 * dp
+                        ? (float) Math.toDegrees(Math.atan2(skDragY, skDragX)) : faceDeg;
+                int fill = 0x33FFC857, line = 0xCCFFC857;
+                int sk = kind;
+                switch (sk) {
+                    case World.W_RIFLE: gFan(c, px, py, ang, 700f, 12f, fill, line); break;
+                    case World.W_SNIPER: gLine(c, px, py, ang, 1100f, 5f, fill, line); break;
+                    case World.W_SHOTGUN: gFan(c, px, py, ang, 520f, 26f, fill, line); break;
+                    case World.W_GRENADE:
+                        for (int i = 0; i < 3; i++) {
+                            float d = 300f + i * 90f;
+                            float aa = ang + (i - 1) * 9f;
+                            gCircle(c, px + (float) Math.cos(Math.toRadians(aa)) * d,
+                                    py + (float) Math.sin(Math.toRadians(aa)) * d, 70f, fill, line);
+                        }
+                        break;
+                    case World.W_FLAME:
+                        for (int i = 0; i < 3; i++) {
+                            float d = 120f + i * 85f;
+                            gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * d,
+                                    py + (float) Math.sin(Math.toRadians(ang)) * d, 96f, fill, line);
+                        }
+                        break;
+                    case World.W_FROG: gCircle(c, px, py, 160f, fill, line); break;
+                    case World.W_PRIEST: gCircle(c, px, py, 260f, fill, line); break;
+                    case World.W_SAUCE: gCircle(c, px, py, 200f, fill, line); break;
+                    case World.W_GARLIC: gCircle(c, px, py, 700f, fill, line); break;
+                    case World.W_DOGE: gFan(c, px, py, ang, 280f, 78f, fill, line); break;
+                    case World.W_HAJIMI:
+                        gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * 200f,
+                                py + (float) Math.sin(Math.toRadians(ang)) * 200f, 160f, fill, line);
+                        gLine(c, px, py, ang, 200f, 26f, fill, line);
+                        break;
+                    case World.W_PING: gCircle(c, px, py, 520f, fill, line); break;
+                    case World.W_BALL: gCircle(c, px, py, 700f, fill, line); break;
+                    case World.W_PENGUIN: gLine(c, px, py, ang, 334f, 44f, fill, line); break;
+                    case World.W_FISH:
+                        gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * 220f,
+                                py + (float) Math.sin(Math.toRadians(ang)) * 220f, 160f, fill, line);
+                        gLine(c, px, py, ang, 220f, 26f, fill, line);
+                        break;
+                    default: break;
+                }
+            }
+            // 召唤师
+            if (sumDragLen() > 0f) {
+                int sm = sn.summoner[mi] % 4;
+                int fill = 0x336FC3FF, line = 0xCC6FC3FF;
+                if (sm == World.SUM_FLASH)
+                    gLine(c, px, py, faceDeg, 260f, 30f, fill, line);
+                else if (sm == World.SUM_STUN) gCircle(c, px, py, 180f, fill, line);
+                else gCircle(c, px, py, 90f, fill, line);
+            }
+        }
+    }
+
+    float skDragLen() { return skillPtr >= 0 ? (float) Math.sqrt(skDragX * skDragX + skDragY * skDragY) : 0f; }
+
+    float sumDragLen() { return sumPtr >= 0 ? (float) Math.sqrt(sumDragX * sumDragX + sumDragY * sumDragY) : 0f; }
 
     void drawZone(Canvas c, Snap sn) {
         float zx = sx(sn.zoneX), zy = sy(sn.zoneY);
@@ -1403,7 +1559,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         paint.setColor(0xAA000000);
         c.drawRect(pxs - rr * 0.95f, top + 1, pxs + rr * 0.95f, top + 6 * dp, paint);
         paint.setColor(alive ? 0xFF3DDC84 : 0xFF666666);
-        c.drawRect(pxs - rr * 0.95f, top + 1, pxs - rr * 0.95f + rr * 1.9f * (sn.hp[i] / 100f), top + 6 * dp, paint);
+        float mhp = sn.dummy[i] ? 300f : 100f;
+        c.drawRect(pxs - rr * 0.95f, top + 1, pxs - rr * 0.95f + rr * 1.9f * Math.min(1f, sn.hp[i] / mhp), top + 6 * dp, paint);
 
         text.setTextSize(12 * dp);
         text.setColor(own ? 0xFFFFFFFF : 0xFFDCE3EA);
@@ -2042,9 +2199,15 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         text.setTextAlign(Paint.Align.LEFT);
         text.setTextSize(15 * dp);
         text.setColor(0xFFE6EDF3);
-        c.drawText("存活 " + alive + " / " + sn.n, 20 * dp, 32 * dp, text);
-        text.setColor(0xFF9AA4B2);
-        c.drawText(fmt(sn.time), 20 * dp, 54 * dp, text);
+        if (sn.mode == World.MODE_TRAINING) {
+            c.drawText("训练营", 20 * dp, 32 * dp, text);
+            text.setColor(0xFF9AA4B2);
+            c.drawText("木桩随便打，没有毒圈", 20 * dp, 54 * dp, text);
+        } else {
+            c.drawText("存活 " + alive + " / " + sn.n, 20 * dp, 32 * dp, text);
+            text.setColor(0xFF9AA4B2);
+            c.drawText(fmt(sn.time), 20 * dp, 54 * dp, text);
+        }
 
         // 毒圈状态（顶部中间）
         text.setTextAlign(Paint.Align.CENTER);
@@ -2231,7 +2394,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             else if (wp == World.W_BALL) tip = "扔篮球，拐角弹更疼";
             else if (wp == World.W_GARLIC) tip = "蒜头不打血，只缴械";
             else tip = "松手开火";
-            c.drawText(tip, w - 120 * dp, h - 40 * dp, text);
+            c.drawText(tip, w - 250 * dp, h - 300 * dp, text);
         }
     }
 

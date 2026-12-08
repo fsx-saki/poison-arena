@@ -33,7 +33,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v1.1.1";
+    public static final String VERSION = "v1.2.0";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -167,7 +167,6 @@ public class MainActivity extends Activity {
                 startHost();
                 if (server == null) return;
                 server.setMode(World.MODE_TRAINING);
-                for (int i = 0; i < 3; i++) server.addBot();
                 server.setReady(true);
                 refreshLobby();
             }

@@ -587,6 +587,7 @@ public class GameServer implements Session {
             d.writeFloat(s.swingMax[i]);
             d.writeByte(s.swingCh[i]);
             d.writeByte(s.team[i]);
+            d.writeBoolean(s.dummy[i]);
         }
         d.writeByte(s.nW);
         for (int i = 0; i < s.nW; i++) {
@@ -688,6 +689,7 @@ public class GameServer implements Session {
             s.swingMax[i] = d.readFloat();
             s.swingCh[i] = d.readByte();
             s.team[i] = d.readByte();
+            s.dummy[i] = d.readBoolean();
         }
         s.nW = d.readUnsignedByte();
         for (int i = 0; i < s.nW; i++) {

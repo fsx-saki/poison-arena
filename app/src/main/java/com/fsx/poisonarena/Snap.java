@@ -21,6 +21,7 @@ public final class Snap {
     public float zoneX, zoneY, zoneR;
     public float[] respawnT = new float[Proto.MAXP];
     public byte[] team = new byte[Proto.MAXP];
+    public boolean[] dummy = new boolean[Proto.MAXP];
 
     public int n;
     public int[] id = new int[Proto.MAXP];

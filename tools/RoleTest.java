@@ -522,6 +522,35 @@ public class RoleTest {
         w.update(0.0333f);
         check("长鸣照出 300 外的人", w.byId(2).revealT > 1f, "revealT=" + w.byId(2).revealT);
 
+        // ================= 训练营 =================
+        World tw = new World();
+        tw.addPlayer(1, "练习", false);
+        tw.addPlayer(2, "机器人", true);
+        tw.mode = World.MODE_TRAINING;
+        tw.startMatch();
+        for (int i = 0; i < 200 && tw.state != World.PLAYING; i++) tw.update(0.0333f);
+        int dummies = 0, bots = 0;
+        for (World.P q : tw.players) {
+            if (q.dummy) dummies++;
+            if (q.bot) bots++;
+        }
+        check("训练营只有一个木桩", dummies == 1, "dummies=" + dummies + " bots=" + bots);
+        check("训练营没有机器人", bots == 0, "bots=" + bots);
+        World.P dm = null;
+        for (World.P q : tw.players) if (q.dummy) dm = q;
+        check("木桩血量 300", dm != null && dm.hp >= 299f, "hp=" + (dm == null ? -1 : dm.hp));
+        // 木桩打死后会原地复活
+        if (dm != null) {
+            tw.damage(dm, 400f, 1, dm.x, dm.y, false);
+            check("木桩能被打倒", !dm.alive, "alive=" + dm.alive);
+            for (int i = 0; i < 80; i++) tw.update(0.0333f);
+            check("木桩原地复活", dm.alive && Math.abs(dm.x - 180f) < 1f,
+                    "alive=" + dm.alive + " x=" + dm.x);
+        }
+        // 训练营不会因为时间/只剩一个人结束
+        for (int i = 0; i < 200; i++) tw.update(0.0333f);
+        check("训练营不会结束", tw.state == World.PLAYING, "state=" + tw.state);
+
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);
     }

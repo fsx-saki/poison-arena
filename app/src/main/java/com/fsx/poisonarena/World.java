@@ -229,6 +229,7 @@ public class World {
         public int color;
         public int weapon;      // 角色/武器 id
         public boolean bot;
+        public boolean dummy;      // 训练营木桩
         public boolean alive;
         public boolean connected = true;
         public float x, y, facing;
@@ -273,6 +274,8 @@ public class World {
         public float tempHp;        // 大肥鱼的临时血（泡水攒）
         public float fishCalm;      // 挥砍/挨打后的攒血冷却
         public float swingT, swingMax, swingCharge;   // 咸鱼挥砍动画
+        public float swingR, swingD, swingK;          // 这一刀的范围/伤害/击退
+        public boolean swingHit;                       // 已经结算过伤害
         public float respawnT;      // 复活倒计时（非毒圈模式）
         public int team;            // 据点模式 0/1
         public float dashT;         // 滑铲剩余
@@ -611,11 +614,27 @@ public class World {
         evN = 0;
         generateMap();          // 每局换一张地图
         if (demoGrass) demoGrassMap();
+        if (mode == MODE_TRAINING) {
+            for (int i = players.size() - 1; i >= 0; i--)
+                if (players.get(i).bot) players.remove(i);
+            boolean has = false;
+            for (P q : players) if (q.dummy) has = true;
+            if (!has) {
+                P d = new P();
+                d.id = 90;
+                d.name = "木桩";
+                d.dummy = true;
+                d.bot = false;
+                d.color = 0xFF9E9E9E;
+                d.weapon = W_RIFLE;
+                players.add(d);
+            }
+        }
         int n = players.size();
         for (int i = 0; i < n; i++) {
             P p = players.get(i);
             p.alive = true;
-            p.hp = 100f;
+            p.hp = p.dummy ? 300f : 100f;
             p.dmg = 0;
             p.kills = 0;
             p.team = i % 2;
@@ -624,6 +643,7 @@ public class World {
             p.fishCalm = 0f;
             p.swingT = 0f;
             p.swingCharge = 0f;
+            p.swingHit = false;
             p.fireCd = 0;
             p.poisonAcc = 0;
             p.deathT = 0;
@@ -747,6 +767,7 @@ public class World {
             if (!p.alive) continue;
             p.inAge += dt;
             if (p.inAge > 0.6f) p.in.clear();   // 断线/卡顿时不让状态粘住
+            if (p.dummy) { stepDummy(p, dt); continue; }
             if (p.bot) botThink(p, dt);
             stepPlayer(p, dt);
             stepSupport(p, dt);
@@ -814,7 +835,13 @@ public class World {
         p.invulT = Math.max(0f, p.invulT - dt);
         p.sumCd = Math.max(0f, p.sumCd - dt);
         p.skillCd = Math.max(0f, p.skillCd - dt);
-        p.swingT = Math.max(0f, p.swingT - dt);
+        if (p.swingT > 0f) {
+            p.swingT = Math.max(0f, p.swingT - dt);
+            if (!p.swingHit && p.swingT <= p.swingMax * 0.55f) {
+                p.swingHit = true;
+                applySlashHit(p);
+            }
+        }
         p.comboT = Math.max(0f, p.comboT - dt);
         if (p.comboT <= 0f && p.combo > 0) p.combo = 0;
         int wid = Math.abs(p.weapon) % WEAPONS.length;
@@ -1304,9 +1331,17 @@ public class World {
         p.swingMax = 0.32f + 0.10f * r;
         p.swingT = p.swingMax;
         p.swingCharge = r;
-        float radius = 120f + 80f * r;
-        float dmg = w.dmg + 9f * r;
+        p.swingR = 120f + 80f * r;
+        p.swingD = w.dmg + 9f * r;
+        p.swingK = w.knock * (1f + r);
+        p.swingHit = false;
+    }
+
+    /** 咸鱼挥到中段，结算这一刀（伤害和挥砍动画对得上） */
+    void applySlashHit(P p) {
+        float radius = p.swingR;
         addArc(p.x, p.y, (float) Math.toDegrees(p.facing), radius, 62f);
+        addEvent(EV_WAVE, p.x, p.y, (int) radius);
         for (P q : players) {
             if (!q.alive || q.id == p.id) continue;
             float dx = q.x - p.x, dy = q.y - p.y;
@@ -1314,8 +1349,8 @@ public class World {
             if (d > radius + PLAYER_R) continue;
             float dot = (dx * (float) Math.cos(p.facing) + dy * (float) Math.sin(p.facing)) / Math.max(1f, d);
             if (dot < 0.30f) continue;                   // 前方约 ±72°
-            damage(q, dmg, p.id, q.x, q.y, false);
-            knock(q, dx, dy, w.knock * (1f + r));
+            damage(q, p.swingD, p.id, q.x, q.y, false);
+            knock(q, dx, dy, p.swingK);
             q.castT = 0f;
             q.charge = 0f;
         }
@@ -1531,6 +1566,22 @@ public class World {
     }
 
     void separate() {
+        if (mode == MODE_TRAINING) {
+            for (int i = players.size() - 1; i >= 0; i--)
+                if (players.get(i).bot) players.remove(i);
+            boolean has = false;
+            for (P q : players) if (q.dummy) has = true;
+            if (!has) {
+                P d = new P();
+                d.id = 90;
+                d.name = "木桩";
+                d.dummy = true;
+                d.bot = false;
+                d.color = 0xFF9E9E9E;
+                d.weapon = W_RIFLE;
+                players.add(d);
+            }
+        }
         int n = players.size();
         for (int i = 0; i < n; i++) {
             P a = players.get(i);
@@ -1691,7 +1742,7 @@ public class World {
             p.hp = 0;
             p.alive = false;
             p.deathT = time;
-            if (mode != MODE_POISON) p.respawnT = 3f;
+            if (mode != MODE_POISON) p.respawnT = p.dummy ? 1.5f : 3f;
             addEvent(EV_DEATH, p.x, p.y, p.id);
             if (owner != null) owner.kills++;
         }
@@ -1791,7 +1842,22 @@ public class World {
         }
     }
 
+    void stepDummy(P p, float dt) {
+        p.revealT = Math.max(0f, p.revealT - dt);
+        p.x = 180f;
+        p.y = 0f;
+        p.facing = (float) Math.PI;
+    }
+
     void respawn(P p) {
+        if (p.dummy) {
+            p.x = 180f; p.y = 0f;
+            p.alive = true;
+            p.hp = 300f;
+            p.reviveT = 0.6f;
+            addEvent(EV_HEAL, p.x, p.y, p.id);
+            return;
+        }
         for (int tries = 0; tries < 40; tries++) {
             float x = (float) (Math.random() * 2 - 1) * (radius * 0.7f);
             float y = (float) (Math.random() * 2 - 1) * (radius * 0.7f);
@@ -2134,6 +2200,7 @@ public class World {
             s.swingMax[i] = Math.max(0f, p.swingMax);
             s.swingCh[i] = (byte) Math.round(Math.min(1f, p.swingCharge) * 100f);
             s.team[i] = (byte) p.team;
+            s.dummy[i] = p.dummy;
         }
         s.nW = Math.min(waves.size(), Snap.MAXW);
         for (int i = 0; i < s.nW; i++) {
