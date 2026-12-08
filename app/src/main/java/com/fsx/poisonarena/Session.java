@@ -16,7 +16,7 @@ public interface Session {
     boolean isReady();
 
     /** 选人界面：选好这个角色（同时标记为已选） */
-    void pick(int weapon);
+    void pick(int weapon, int summoner);
 
     /** 自己是否已经确认选角 */
     boolean iAmPicked();
@@ -30,7 +30,10 @@ public interface Session {
 
     int playerCount();
 
-    void setClass(int weapon);
+    void setClass(int weapon, int summoner);
+    int mySummoner();
+    void setMode(int mode);
+    int lobbyMode();
 
     int myClass();
 

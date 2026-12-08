@@ -96,10 +96,21 @@ public class GameServer implements Session {
 
     public void sendInput(Input in) { hostIn.set(in); }
 
-    public void setClass(int w) {
+    public void setClass(int w, int sm) {
         synchronized (world) {
             World.P p = world.byId(0);
-            if (p != null) p.weapon = Math.abs(w) % World.WEAPONS.length;
+            if (p != null) {
+                p.weapon = Math.abs(w) % World.WEAPONS.length;
+                p.summoner = Math.abs(sm) % 4;
+            }
+        }
+        broadcastLobby();
+    }
+
+    public void setMode(int m) {
+        synchronized (world) {
+            if (world.state != World.LOBBY) return;
+            world.mode = Math.abs(m) % 4;
         }
         broadcastLobby();
     }
@@ -122,11 +133,12 @@ public class GameServer implements Session {
         }
     }
 
-    public void pick(int w) {
+    public void pick(int w, int sm) {
         synchronized (world) {
             World.P p = world.byId(0);
             if (p != null && world.state == World.SELECT) {
                 p.weapon = Math.abs(w) % World.WEAPONS.length;
+                p.summoner = Math.abs(sm) % 4;
                 p.picked = true;
             }
         }
@@ -140,8 +152,19 @@ public class GameServer implements Session {
         }
     }
 
+    public int mySummoner() {
+        synchronized (world) {
+            World.P p = world.byId(0);
+            return p == null ? 0 : p.summoner;
+        }
+    }
+
     public int lobbyState() {
         synchronized (world) { return world.state; }
+    }
+
+    public int lobbyMode() {
+        synchronized (world) { return world.mode; }
     }
 
     public int readyCount() {
@@ -310,10 +333,12 @@ public class GameServer implements Session {
                 int type = f.readUnsignedByte();
                 if (type == Proto.CLASS) {
                     int w = f.readUnsignedByte();
+                    int sm = f.readUnsignedByte();
                     synchronized (world) {
                         World.P p = world.byId(c.pid);
                         if (p != null && world.state == World.SELECT) {
                             p.weapon = Math.abs(w) % World.WEAPONS.length;
+                            p.summoner = Math.abs(sm) % 4;
                             p.picked = true;
                         }
                     }
@@ -336,6 +361,9 @@ public class GameServer implements Session {
                     in2.ay = f.readFloat();
                     in2.fire = f.readBoolean();
                     in2.shield = f.readBoolean();
+                    in2.summoner = f.readUnsignedByte();
+                    in2.skill = f.readUnsignedByte();
+                    in2.aimSnap = f.readBoolean();
                     synchronized (world) {
                         World.P p = world.byId(c.pid);
                         if (p != null) {
@@ -375,8 +403,7 @@ public class GameServer implements Session {
                     World.P host = world.byId(0);
                     if (host != null) {
                         host.in.set(hostIn);
-                        if (hostIn.mx != 0 || hostIn.my != 0 || hostIn.ax != 0 || hostIn.ay != 0 || hostIn.shield)
-                            host.inAge = 0;
+                        host.inAge = 0f;   // 本机输入每帧都是新的，不该被断线保护清掉
                     }
                     world.update(STEP);
                     if (world.state == World.LOBBY && world.allReady()) {
@@ -411,6 +438,7 @@ public class GameServer implements Session {
                 public void write(DataOutputStream d) throws IOException {
                     List<World.P> ps = world.players;
                     d.writeByte(world.state);
+                    d.writeByte(world.mode);
                     d.writeByte(ps.size());
                     for (World.P p : ps) {
                         d.writeByte(p.id);
@@ -419,6 +447,7 @@ public class GameServer implements Session {
                         d.writeByte(p.weapon);
                         d.writeBoolean(p.ready);
                         d.writeBoolean(p.picked);
+                        d.writeByte(p.summoner);
                     }
                 }
             });
@@ -548,6 +577,16 @@ public class GameServer implements Session {
             d.writeByte(s.combo[i]);
             d.writeFloat(s.disarm[i]);
             d.writeBoolean(s.blind[i]);
+            d.writeByte(s.summoner[i]);
+            d.writeFloat(s.sumCd[i]);
+            d.writeBoolean(s.invul[i]);
+            d.writeFloat(s.skillCd[i]);
+            d.writeFloat(s.respawnT[i]);
+            d.writeFloat(s.tempHp[i]);
+            d.writeFloat(s.swingT[i]);
+            d.writeFloat(s.swingMax[i]);
+            d.writeByte(s.swingCh[i]);
+            d.writeByte(s.team[i]);
         }
         d.writeByte(s.nW);
         for (int i = 0; i < s.nW; i++) {
@@ -584,12 +623,18 @@ public class GameServer implements Session {
             d.writeByte(s.bowner[i]);
             d.writeByte(s.bkind[i]);
         }
+        d.writeByte(s.nA);
+        for (int i = 0; i < s.nA; i++) {
+            d.writeFloat(s.aX[i]); d.writeFloat(s.aY[i]);
+            d.writeFloat(s.aAng[i]); d.writeFloat(s.aR[i]);
+            d.writeFloat(s.aHalf[i]); d.writeFloat(s.aT[i]);
+        }
         d.writeByte(s.ne);
         for (int i = 0; i < s.ne; i++) {
             d.writeByte(s.ek[i]);
             d.writeFloat(s.ex[i]);
             d.writeFloat(s.ey[i]);
-            d.writeByte(s.ea[i]);
+            d.writeInt(s.ea[i]);
         }
     }
 
@@ -633,6 +678,16 @@ public class GameServer implements Session {
             s.combo[i] = d.readByte();
             s.disarm[i] = d.readFloat();
             s.blind[i] = d.readBoolean();
+            s.summoner[i] = d.readByte();
+            s.sumCd[i] = d.readFloat();
+            s.invul[i] = d.readBoolean();
+            s.skillCd[i] = d.readFloat();
+            s.respawnT[i] = d.readFloat();
+            s.tempHp[i] = d.readFloat();
+            s.swingT[i] = d.readFloat();
+            s.swingMax[i] = d.readFloat();
+            s.swingCh[i] = d.readByte();
+            s.team[i] = d.readByte();
         }
         s.nW = d.readUnsignedByte();
         for (int i = 0; i < s.nW; i++) {
@@ -669,12 +724,18 @@ public class GameServer implements Session {
             s.bowner[i] = d.readByte();
             s.bkind[i] = d.readByte();
         }
+        s.nA = d.readUnsignedByte();
+        for (int i = 0; i < s.nA; i++) {
+            s.aX[i] = d.readFloat(); s.aY[i] = d.readFloat();
+            s.aAng[i] = d.readFloat(); s.aR[i] = d.readFloat();
+            s.aHalf[i] = d.readFloat(); s.aT[i] = d.readFloat();
+        }
         s.ne = d.readUnsignedByte();
         for (int i = 0; i < s.ne; i++) {
             s.ek[i] = d.readByte();
             s.ex[i] = d.readFloat();
             s.ey[i] = d.readFloat();
-            s.ea[i] = d.readByte();
+            s.ea[i] = d.readInt();
         }
         s.recvAt = System.currentTimeMillis();
     }

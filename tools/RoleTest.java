@@ -382,14 +382,145 @@ public class RoleTest {
         idle(w, 1.2f);
         check("大肥鱼水里回血", fp.hp > 52f, "hp=" + fp.hp);
 
-        // ---- 大肥鱼：扔鱼砸 15 ----
+        // ---- 大肥鱼：近身咸鱼斩 ----
         w = make(World.W_FISH, World.W_RIFLE);
-        w.byId(2).x = 520f;
+        w.byId(1).facing = 0f;
+        w.byId(2).x = 100f;
         before = w.byId(2).hp;
+        float cdAfterSlash;
         shoot(w, 0.25f, 0.0f);
+        idle(w, 0.1f);
+        cdAfterSlash = w.byId(1).fireCd;
         idle(w, 1.4f);
         dmg = before - w.byId(2).hp;
-        check("大肥鱼扔鱼命中", dmg > 10f, "掉了 " + dmg);
+        check("大肥鱼咸鱼斩命中", dmg > 12f, "掉了 " + dmg);
+        check("咸鱼斩后摇长", cdAfterSlash > 0.3f, "fireCd=" + cdAfterSlash);
+
+        // ---- 大肥鱼：背身斩不到 ----
+        w = make(World.W_FISH, World.W_RIFLE);
+        w.byId(1).facing = 0f;
+        w.byId(2).x = -100f;
+        before = w.byId(2).hp;
+        shoot(w, 0.25f, 0.0f);
+        idle(w, 1.2f);
+        check("咸鱼斩打不到背后", Math.abs(before - w.byId(2).hp) < 0.5f,
+                "掉了 " + (before - w.byId(2).hp));
+
+        // ---- 大肥鱼：满血泡水攒临时血 ----
+        w = make(World.W_FISH, World.W_RIFLE);
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        for (int ty = 22; ty <= 26; ty++)
+            for (int tx = 22; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
+        MapData.rebuildPatches();
+        World.P fish = w.byId(1);
+        fish.x = 32f; fish.y = 32f; fish.hp = 100f; fish.tempHp = 0f;
+        idle(w, 1.0f);
+        check("大肥鱼泡水攒临时血", fish.tempHp > 4f, "tempHp=" + fish.tempHp);
+        float t0 = fish.tempHp;
+        w.damage(fish, 10f, 2, fish.x, fish.y, false);
+        check("临时血先被打掉", fish.tempHp < t0 && fish.hp > 95f,
+                "tempHp=" + fish.tempHp + " hp=" + fish.hp);
+
+        // ---- 咕咕嘎嘎：滑铲期间无敌 ----
+        w = make(World.W_RIFLE, World.W_PENGUIN);
+        World.P pg = w.byId(2);
+        pg.dashT = 0.2f;
+        float php = pg.hp;
+        w.damage(pg, 30f, 1, pg.x, pg.y, false);
+        check("滑铲中无敌", Math.abs(php - pg.hp) < 0.01f, "hp=" + pg.hp);
+
+        // ================= 召唤师技能 =================
+        // 盾：3 秒无敌
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        World.P sa = w.byId(1);
+        sa.summoner = World.SUM_SHIELD;
+        sa.in.summoner = 1;
+        w.update(0.0333f);
+        check("盾进入无敌", sa.invulT > 2.5f, "invulT=" + sa.invulT);
+        float hpBefore = sa.hp;
+        w.damage(sa, 50f, 2, sa.x, sa.y, false);
+        check("无敌期间不掉血", Math.abs(hpBefore - sa.hp) < 0.01f, "hp=" + sa.hp);
+        check("盾有冷却", sa.sumCd > 14f, "sumCd=" + sa.sumCd);
+
+        // 闪现：朝枪口方向瞬移约 260
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        sa = w.byId(1);
+        sa.facing = 0f;
+        sa.x = 0f; sa.y = 0f; sa.summoner = World.SUM_FLASH;
+        sa.in.summoner = 1;
+        w.update(0.0333f);
+        check("闪现往前 260", sa.x > 200f && sa.x < 300f, "x=" + sa.x);
+
+        // 治疗：回 40
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        sa = w.byId(1);
+        sa.hp = 40f; sa.summoner = World.SUM_HEAL;
+        sa.in.summoner = 1;
+        w.update(0.0333f);
+        check("治疗回 40", sa.hp >= 78f, "hp=" + sa.hp);
+
+        // 眩晕：周围敌人被晕
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        sa = w.byId(1);
+        w.byId(2).x = 100f; w.byId(2).y = 0f;
+        sa.summoner = World.SUM_STUN;
+        sa.in.summoner = 1;
+        w.update(0.0333f);
+        check("眩晕圈命中", w.byId(2).stun > 1f, "stun=" + w.byId(2).stun);
+
+        // 冷却期间按不出来
+        sa.sumCd = 5f;
+        sa.in.summoner = 1;
+        w.update(0.0333f);
+        check("冷却中放不出", sa.sumCd > 4f, "sumCd=" + sa.sumCd);
+
+        // ================= 角色技能 =================
+        // 步枪：五发扫射
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        sa = w.byId(1);
+        sa.in.skill = 1;
+        w.update(0.0333f);
+        check("步枪技能五连发", w.bullets.size() >= 5, "bullets=" + w.bullets.size());
+        check("技能进冷却", sa.skillCd > 8f, "skillCd=" + sa.skillCd);
+
+        // 奶蛙：回血
+        w = make(World.W_FROG, World.W_RIFLE);
+        sa = w.byId(1);
+        sa.hp = 50f;
+        sa.in.skill = 1;
+        w.update(0.0333f);
+        check("奶蛙技能回血", sa.hp > 80f, "hp=" + sa.hp);
+
+        // 大狗叫：技能直接爆发（不吃连击）
+        w = make(World.W_DOGE, World.W_RIFLE);
+        sa = w.byId(1);
+        sa.facing = 0f;
+        w.byId(2).x = 150f;
+        float bhp = w.byId(2).hp;
+        sa.in.skill = 1;
+        w.update(0.0333f);
+        w.update(0.0333f);
+        check("大狗叫技能直接爆发", bhp - w.byId(2).hp > 20f,
+                "掉了 " + (bhp - w.byId(2).hp));
+
+        // 狙击：贯穿弹
+        w = make(World.W_SNIPER, World.W_RIFLE);
+        sa = w.byId(1);
+        sa.in.skill = 1;
+        w.update(0.0333f);
+        boolean pierce = false;
+        for (World.B b : w.bullets) if (b.pierce >= 3) pierce = true;
+        check("狙击技能是贯穿弹", pierce, "bullets=" + w.bullets.size());
+
+        // 叮咚鸡：长鸣照出远处敌人
+        w = make(World.W_PING, World.W_RIFLE);
+        sa = w.byId(1);
+        w.byId(2).x = 300f;
+        w.byId(2).y = 0f;
+        sa.in.skill = 1;
+        w.update(0.0333f);
+        w.update(0.0333f);
+        check("长鸣照出 300 外的人", w.byId(2).revealT > 1f, "revealT=" + w.byId(2).revealT);
 
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);

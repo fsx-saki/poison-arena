@@ -22,7 +22,7 @@ public class World {
     /** 武器特殊行为 */
     public static final int SP_NONE = 0, SP_LOB = 1, SP_BURN = 2, SP_WAVE = 3, SP_MARK = 4,
             SP_SAUCE = 5, SP_DISARM = 6, SP_SHOUT = 7, SP_HISS = 8,
-            SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12;
+            SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12, SP_SLASH = 13;
 
     /** 梗角色贴图（drawable-nodpi 里的资源名），下标 = 角色 id - 7 */
     public static final String[] MEME_PIC = {
@@ -132,9 +132,46 @@ public class World {
             // 咕咕嘎嘎：滑铲过去撞人，谁打它谁眼前一黑
             new Weapon("咕咕嘎嘎", "滑过去撞人 8 伤带减速，打它的人会眼前一黑", 1.20f, 8f, 0f, 0f, 0f, 1, 0f, 0f,
                     0xFF9FD8E8, false, 0, 40f, SP_DASH, 0.10f, 0.22f),
-            // 大肥鱼：扔条鱼砸 15，泡在水里慢慢回血
-            new Weapon("大肥鱼", "扔条鱼砸 15，泡水里会回血，出水上岸跑得快", 0.95f, 15f, 0f, 0f, 0f, 1, 0f, 78f,
-                    0xFF7EA6E0, false, 0, 0f, SP_FISH, 0.12f, 0.14f),
+            // 大肥鱼：抡咸鱼近身斩，后摇长；满血泡水里能攒临时血
+            new Weapon("大肥鱼", "抡咸鱼近身斩，后摇长；满血泡水攒临时血", 0.85f, 16f, 0f, 0f, 0f, 1, 0f, 0f,
+                    0xFF7EA6E0, false, 0, 95f, SP_SLASH, 0.16f, 0.34f),
+    };
+
+    /** 召唤师技能：0 无敌盾 1 闪现 2 治疗 3 眩晕 */
+    public static final int SUM_SHIELD = 0, SUM_FLASH = 1, SUM_HEAL = 2, SUM_STUN = 3;
+    public static final String[] SUM_NAME = { "盾", "闪", "疗", "晕" };
+    public static final String[] SUM_DESC = {
+            "3 秒无敌，15 秒冷却",
+            "朝枪口方向瞬移 260，20 秒冷却",
+            "立刻回 40 血，25 秒冷却",
+            "脚下 180 范围晕 1.2 秒，22 秒冷却"
+    };
+    public static final float[] SUM_CD = { 15f, 20f, 25f, 22f };
+
+    /** 每个角色一个主动技能：名字 / 说明 / 冷却 */
+    public static final String[] SKILL_NAME = {
+            "压制", "贯穿", "双管", "三连炮", "火墙", "回春", "审判",
+            "鸭油", "蒜雾", "狂吠", "炸毛冲", "长鸣", "花式运球", "连滑", "跃水"
+    };
+    public static final String[] SKILL_DESC = {
+            "向前方扫出五发子弹",
+            "一发穿三人，伤害加倍",
+            "两轮霰弹一起轰",
+            "连丢三颗小榴弹",
+            "在面前铺三道火墙",
+            "立刻回 35 血并推开身边人",
+            "周围敌人直接挂两层印记",
+            "鸭油四溅，留一片酱",
+            "八个方向撒缴械蒜头",
+            "不管连击，直接来一发爆发吼",
+            "向前猛冲，落地炸毛",
+            "长鸣一声，大范围照出敌人并减速",
+            "八个方向运球，撞墙反弹",
+            "连滑两段，撞到的都会被铲",
+            "向前跃水，砸地回血"
+    };
+    public static final float[] SKILL_CD = {
+            9f, 10f, 8f, 12f, 12f, 14f, 12f, 11f, 13f, 12f, 12f, 14f, 12f, 11f, 13f
     };
 
     /** 奶蛙蓄力上限（秒） */
@@ -152,9 +189,19 @@ public class World {
 
     public static final int LOBBY = 0, SELECT = 1, COUNTDOWN_S = 2, PLAYING = 3, OVER = 4;
 
+    /** 玩法模式 */
+    public static final int MODE_POISON = 0, MODE_DEATH = 1, MODE_TRAINING = 2, MODE_CAPTURE = 3;
+    public static final String[] MODE_NAME = { "毒圈乱斗", "无限复活", "训练营", "据点争夺" };
+    public static final String[] MODE_DESC = {
+            "经典：毒圈收缩，活到最后",
+            "死了 3 秒原地复活，150 秒内比击杀",
+            "单人练枪：木桩、无限冷却、随时复活",
+            "两队抢中心据点，先攒满 60 分"
+    };
+
     public static final int EV_HIT = 1, EV_BLOCK = 2, EV_DEATH = 3, EV_POISON = 4, EV_BOOM = 5,
             EV_SHOUT = 6, EV_MARK = 7, EV_JUDGE = 8, EV_HEAL = 9, EV_BURN = 10, EV_STUN = 11,
-            EV_WAVE = 12, EV_WAVE_HIT = 13, EV_SPLASH = 14;
+            EV_WAVE = 12, EV_WAVE_HIT = 13, EV_SPLASH = 14, EV_DMG = 15, EV_ARC = 16;
 
     // 阶段：{等待秒, 收缩秒, 目标半径, 圈外DPS}
     static final float[][] PHASES = {
@@ -219,6 +266,15 @@ public class World {
         public float slowT;         // 踩到酱汁/减速区
         public float boostT;        // 出水上岸的加速
         public float pingT;         // 叮咚鸡鸣笛计时
+        public int summoner;        // 携带的召唤师技能
+        public float sumCd;         // 召唤师技能冷却剩余
+        public float invulT;        // 无敌盾剩余
+        public float skillCd;       // 角色技能冷却
+        public float tempHp;        // 大肥鱼的临时血（泡水攒）
+        public float fishCalm;      // 挥砍/挨打后的攒血冷却
+        public float swingT, swingMax, swingCharge;   // 咸鱼挥砍动画
+        public float respawnT;      // 复活倒计时（非毒圈模式）
+        public int team;            // 据点模式 0/1
         public float dashT;         // 滑铲剩余
         public float dashVX, dashVY;
         public int hitMask;         // 滑铲/吼 只打一次
@@ -230,6 +286,11 @@ public class World {
         public float wanderX, wanderY, wanderT;
         public float lastSeenX, lastSeenY, lastSeenT;
         public float prevX, prevY, stuckT;
+    }
+
+    /** 范围特效（扇形/圆），存 0.35 秒，快照里直接下发给客户端 */
+    public static class Arc {
+        public float x, y, ang, radius, half, t;
     }
 
     public static class B {
@@ -279,11 +340,16 @@ public class World {
     }
 
     public final List<P> players = new ArrayList<>();
+    public final List<Arc> arcs = new ArrayList<>();
     public final List<B> bullets = new ArrayList<>();
     public final List<G> lobs = new ArrayList<>();
     public final List<F> fires = new ArrayList<>();
     public final List<Wv> waves = new ArrayList<>();
     public int state = LOBBY;
+    public int mode = MODE_POISON;
+    public float zoneX, zoneY, zoneR = 170f;
+    public int scoreA, scoreB;
+    public float scorePulse;
     public int tick;
     public float time;
     public float countdown;
@@ -309,6 +375,7 @@ public class World {
     public void reset() {
         players.clear();
         bullets.clear();
+        arcs.clear();
         lobs.clear();
         fires.clear();
         waves.clear();
@@ -492,11 +559,16 @@ public class World {
             p.boostT = 0;
             p.dashT = 0;
             p.reviveUsed = false;
+            p.respawnT = 0f;
             p.reviveT = 0;
+            p.invulT = 0;
+            p.sumCd = 0;
+            p.summoner = 0;
             p.wasWet = false;
             p.in.clear();
         }
         bullets.clear();
+        arcs.clear();
         lobs.clear();
         fires.clear();
         waves.clear();
@@ -518,8 +590,11 @@ public class World {
     public void startMatch() {
         if (players.isEmpty()) return;
         state = COUNTDOWN_S;
-        countdown = COUNTDOWN;
+        countdown = mode == MODE_TRAINING ? 1.2f : COUNTDOWN;
         time = 0;
+        scoreA = scoreB = 0;
+        zoneX = zoneY = 0;
+        zoneR = 170f;
         tick = 0;
         cx = cy = 0;
         radius = START_R;
@@ -529,6 +604,7 @@ public class World {
         fromR = toR = START_R;
         fromCx = fromCy = toCx = toCy = 0;
         bullets.clear();
+        arcs.clear();
         lobs.clear();
         fires.clear();
         waves.clear();
@@ -542,6 +618,12 @@ public class World {
             p.hp = 100f;
             p.dmg = 0;
             p.kills = 0;
+            p.team = i % 2;
+            p.respawnT = 0f;
+            p.tempHp = 0f;
+            p.fishCalm = 0f;
+            p.swingT = 0f;
+            p.swingCharge = 0f;
             p.fireCd = 0;
             p.poisonAcc = 0;
             p.deathT = 0;
@@ -649,8 +731,19 @@ public class World {
         if (state != PLAYING) return;
         time += dt;
         tick++;
-        stepCircle(dt);
+        for (int i = arcs.size() - 1; i >= 0; i--) {
+            arcs.get(i).t += dt;
+            if (arcs.get(i).t > 0.35f) arcs.remove(i);
+        }
+        if (mode == MODE_POISON) stepCircle(dt);
+        else { radius = START_R; cx = 0; cy = 0; }
+        scorePulse = Math.max(0f, scorePulse - dt);
         for (P p : players) {
+            if (!p.alive && mode != MODE_POISON && p.respawnT > 0f) {
+                p.respawnT -= dt;
+                if (p.respawnT <= 0f) respawn(p);
+                continue;
+            }
             if (!p.alive) continue;
             p.inAge += dt;
             if (p.inAge > 0.6f) p.in.clear();   // 断线/卡顿时不让状态粘住
@@ -658,12 +751,16 @@ public class World {
             stepPlayer(p, dt);
             stepSupport(p, dt);
         }
+        if (mode == MODE_TRAINING) {
+            for (P p : players) { p.skillCd = 0f; p.sumCd = 0f; p.hp = Math.min(100f, p.hp); }
+        }
         separate();
         stepBullets(dt);
         stepLobs(dt);
         stepFires(dt);
         stepWaves(dt);
-        applyPoison(dt);
+        if (mode == MODE_POISON) applyPoison(dt);
+        if (mode == MODE_CAPTURE) stepCapture(dt);
         checkEnd();
     }
 
@@ -714,6 +811,10 @@ public class World {
         p.slowT = Math.max(0f, p.slowT - dt);
         p.boostT = Math.max(0f, p.boostT - dt);
         p.reviveT = Math.max(0f, p.reviveT - dt);
+        p.invulT = Math.max(0f, p.invulT - dt);
+        p.sumCd = Math.max(0f, p.sumCd - dt);
+        p.skillCd = Math.max(0f, p.skillCd - dt);
+        p.swingT = Math.max(0f, p.swingT - dt);
         p.comboT = Math.max(0f, p.comboT - dt);
         if (p.comboT <= 0f && p.combo > 0) p.combo = 0;
         int wid = Math.abs(p.weapon) % WEAPONS.length;
@@ -734,6 +835,10 @@ public class World {
         // 大肥鱼：泡水里回血，刚从水里上岸会快一阵
         if (wid == W_FISH) {
             if (wet && p.hp < 100f) p.hp = Math.min(100f, p.hp + 3f * dt);
+            boolean gain = wet && p.hp >= 99.5f && p.fishCalm <= 0f;
+            if (gain) p.tempHp = Math.min(40f, p.tempHp + 8f * dt);
+            else p.tempHp = Math.max(0f, p.tempHp - 2.5f * dt);
+            p.fishCalm = Math.max(0f, p.fishCalm - dt);
             if (p.wasWet && !wet) p.boostT = 2f;
         }
         p.wasWet = wet;
@@ -794,6 +899,8 @@ public class World {
         float turn = (aiming ? 16f : 11f) * dt;
         if (p.castT > 0f) {
             p.facing = p.castFacing;
+        } else if (aiming && p.in.aimSnap) {
+            p.facing = want;
         } else {
             p.facing = turnToward(p.facing, want, turn);
         }
@@ -840,7 +947,26 @@ public class World {
             }
         }
 
-        if (w.special == SP_WAVE) {
+        if (p.in.summoner == 1 && p.sumCd <= 0f) {
+            castSummoner(p);
+            p.in.summoner = 0;
+        }
+        if (p.in.skill == 1 && p.skillCd <= 0f) {
+            castSkill(p, w);
+            p.in.skill = 0;
+        }
+
+        if (w.special == SP_SLASH) {
+            if (canFire) {
+                p.charge = Math.min(CHARGE_MAX, p.charge + dt);
+                if (p.charge > 0.4f) p.revealT = Math.max(p.revealT, 0.25f);
+            } else if (p.charge > 0.05f && p.fireCd <= 0f) {
+                doSlash(p, w, Math.min(1f, p.charge / CHARGE_MAX));
+                p.charge = 0f;
+            } else if (p.charge > 0f) {
+                p.charge = Math.max(0f, p.charge - dt * 2.5f);
+            }
+        } else if (w.special == SP_WAVE) {
             if (canFire) {
                 p.charge = Math.min(CHARGE_MAX, p.charge + dt);
                 if (p.charge > 0.5f) p.revealT = Math.max(p.revealT, 0.3f);
@@ -881,6 +1007,200 @@ public class World {
         p.markCd = Math.max(0f, p.markCd - dt);
     }
 
+    /** 召唤师技能：盾 / 闪 / 疗 / 晕 */
+    void castSummoner(P p) {
+        int k = Math.abs(p.summoner) % 4;
+        p.sumCd = SUM_CD[k];
+        if (k == SUM_SHIELD) {
+            p.invulT = 3f;
+            addEvent(EV_HEAL, p.x, p.y, p.id);
+            for (P q : players) if (q.alive && q.id == p.id) q.invulT = 3f;
+        } else if (k == SUM_FLASH) {
+            float ang = p.facing;
+            p.x += (float) Math.cos(ang) * 260f;
+            p.y += (float) Math.sin(ang) * 260f;
+            p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
+            p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
+            pushOutOfBox(p);
+            addEvent(EV_WAVE, p.x, p.y, 90);
+        } else if (k == SUM_HEAL) {
+            p.hp = Math.min(100f, p.hp + 40f);
+            addEvent(EV_HEAL, p.x, p.y, p.id);
+        } else {
+            addEvent(EV_STUN, p.x, p.y, 180);
+            for (P q : players) {
+                if (!q.alive || q.id == p.id) continue;
+                if (dist(q.x, q.y, p.x, p.y) < 180f) q.stun = Math.max(q.stun, 1.2f);
+            }
+        }
+    }
+
+    /** 通用弹体生成 */
+    B spawnBullet(P p, float ang, float speed, float life, float r, float dmg,
+                  int kind, int special) {
+        B b = new B();
+        float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang);
+        b.x = p.x + dx * (PLAYER_R + 10);
+        b.y = p.y + dy * (PLAYER_R + 10);
+        b.vx = dx * speed;
+        b.vy = dy * speed;
+        b.life = life;
+        b.r = r;
+        b.dmg = dmg;
+        b.kind = kind;
+        b.special = special;
+        b.owner = p.id;
+        b.alive = true;
+        if (bullets.size() < Proto.MAXB) bullets.add(b);
+        return b;
+    }
+
+    /** 角色主动技能 */
+    void castSkill(P p, Weapon w) {
+        int k = Math.abs(p.weapon) % WEAPONS.length;
+        p.skillCd = SKILL_CD[k];
+        p.revealT = REVEAL_T;
+        p.castT = 0f;
+        p.charge = 0f;
+        switch (k) {
+            case W_RIFLE:
+                for (int i = 0; i < 5; i++)
+                    spawnBullet(p, p.facing + (i - 2) * 0.11f, 1500f, 0.6f, 4f, 8f, k, SP_NONE);
+                addEvent(EV_WAVE, p.x, p.y, 40);
+                break;
+            case W_SNIPER: {
+                B b = spawnBullet(p, p.facing, 2200f, 1.2f, 5f, 45f, k, SP_NONE);
+                b.pierce = 3;
+                b.knock = 60f;
+                addEvent(EV_WAVE_HIT, p.x, p.y, 30);
+                break;
+            }
+            case W_SHOTGUN:
+                for (int round = 0; round < 2; round++)
+                    for (int i = 0; i < w.pellets; i++)
+                        spawnBullet(p, p.facing + (i - (w.pellets - 1) / 2f) * w.spread
+                                + (round == 0 ? -0.05f : 0.05f), w.speed, w.life, w.r, 7f, k, SP_NONE)
+                                .knock = 90f;
+                addEvent(EV_WAVE, p.x, p.y, 50);
+                break;
+            case W_GRENADE:
+                for (int i = 0; i < 3; i++) {
+                    G g = new G();
+                    float ang = p.facing + (i - 1) * 0.16f;
+                    float dist = 300f + i * 90f;
+                    g.x0 = p.x; g.y0 = p.y;
+                    g.tx = p.x + (float) Math.cos(ang) * dist;
+                    g.ty = p.y + (float) Math.sin(ang) * dist;
+                    g.dur = 0.7f + dist / 1800f;
+                    g.owner = p.id;
+                    g.x = g.x0; g.y = g.y0;
+                    g.dmg = 13f; g.aoeR = 70f;
+                    g.kind = k;
+                    if (lobs.size() >= 12) lobs.remove(0);
+                    lobs.add(g);
+                }
+                break;
+            case W_FLAME:
+                for (int i = 0; i < 3; i++) {
+                    float d = 120f + i * 85f;
+                    burnAt(p.x + (float) Math.cos(p.facing) * d,
+                           p.y + (float) Math.sin(p.facing) * d, p.id);
+                }
+                break;
+            case W_FROG:
+                p.hp = Math.min(100f, p.hp + 35f);
+                addEvent(EV_HEAL, p.x, p.y, p.id);
+                for (P q : players) {
+                    if (!q.alive || q.id == p.id) continue;
+                    float dx = q.x - p.x, dy = q.y - p.y;
+                    if (dx * dx + dy * dy < 160f * 160f) knock(q, dx, dy, 120f);
+                }
+                break;
+            case W_PRIEST:
+                addEvent(EV_JUDGE, p.x, p.y, 260);
+                for (P q : players) {
+                    if (!q.alive || q.id == p.id) continue;
+                    float dx = q.x - p.x, dy = q.y - p.y;
+                    if (dx * dx + dy * dy > 260f * 260f) continue;
+                    q.mark = Math.min(2, q.mark + 2);
+                    q.markCd = 0.6f;
+                }
+                break;
+            case W_SAUCE: {
+                explodeAt(p.x, p.y, 200f, 12f, p.id);
+                F f = new F();
+                f.x = p.x; f.y = p.y; f.r = 200f;
+                f.maxLife = 3f; f.life = 3f;
+                f.owner = p.id; f.kind = 1; f.slow = 0.62f;
+                if (fires.size() >= Snap.MAXF) fires.remove(0);
+                fires.add(f);
+                break;
+            }
+            case W_GARLIC:
+                for (int i = 0; i < 8; i++)
+                    spawnBullet(p, p.facing + i * (float) (Math.PI / 4), 900f, 0.6f, 10f, 0f,
+                            k, SP_DISARM);
+                addEvent(EV_WAVE, p.x, p.y, 70);
+                break;
+            case W_DOGE: {
+                int save = p.combo;
+                p.combo = 3;
+                doShout(p, w);
+                p.combo = 0;
+                p.comboT = 0f;
+                if (save >= 3) p.combo = 0;
+                break;
+            }
+            case W_HAJIMI: {
+                float nx = p.x + (float) Math.cos(p.facing) * 200f;
+                float ny = p.y + (float) Math.sin(p.facing) * 200f;
+                p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
+                p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
+                pushOutOfBox(p);
+                explodeAt(p.x, p.y, 160f, 14f, p.id);
+                addEvent(EV_JUDGE, p.x, p.y, 160);
+                break;
+            }
+            case W_PING:
+                addEvent(EV_JUDGE, p.x, p.y, 520);
+                for (P q : players) {
+                    if (!q.alive || q.id == p.id) continue;
+                    float dx = q.x - p.x, dy = q.y - p.y;
+                    if (dx * dx + dy * dy > 520f * 520f) continue;
+                    q.revealT = Math.max(q.revealT, 2f);
+                    q.slowT = Math.max(q.slowT, 1.5f);
+                }
+                break;
+            case W_BALL:
+                for (int i = 0; i < 8; i++) {
+                    B b = spawnBullet(p, p.facing + i * (float) (Math.PI / 4), 900f, 1.6f, 9f, 10f,
+                            k, SP_BALL);
+                    b.bounce = 2;
+                }
+                break;
+            case W_PENGUIN:
+                p.dashT = 0.44f;
+                p.dashVX = (float) Math.cos(p.facing) * 760f;
+                p.dashVY = (float) Math.sin(p.facing) * 760f;
+                p.hitMask = 0;
+                addEvent(EV_WAVE, p.x, p.y, 60);
+                break;
+            case W_FISH: {
+                float nx = p.x + (float) Math.cos(p.facing) * 220f;
+                float ny = p.y + (float) Math.sin(p.facing) * 220f;
+                p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
+                p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
+                pushOutOfBox(p);
+                explodeAt(p.x, p.y, 160f, 12f, p.id);
+                p.hp = Math.min(100f, p.hp + 15f);
+                addEvent(EV_SPLASH, p.x, p.y, 160);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
     /** 蒜鸟的和平光环：打折的射速，敌人的冷却变长 */
     float fireMul(P p) {
         for (P q : players) {
@@ -902,6 +1222,7 @@ public class World {
         p.castMax = 0f;
         p.revealT = REVEAL_T;
         addEvent(big ? EV_JUDGE : EV_SHOUT, p.x, p.y, (int) radius);
+        addArc(p.x, p.y, (float) Math.toDegrees(p.facing), radius, big ? 78f : 70f);
         boolean hitAny = false;
         for (P q : players) {
             if (!q.alive || q.id == p.id) continue;
@@ -933,6 +1254,7 @@ public class World {
             p.castMax = 0f;
             p.revealT = REVEAL_T;
             addEvent(EV_JUDGE, p.x, p.y, 200);
+            addArc(p.x, p.y, 0f, 200f, 180f);
             for (P q : players) {
                 if (!q.alive || q.id == p.id) continue;
                 float dx = q.x - p.x, dy = q.y - p.y;
@@ -947,6 +1269,7 @@ public class World {
         p.revealT = 0.18f;
         p.combo++;
         p.comboT = 1.6f;        // 哈三下之间不能停太久
+        addArc(p.x, p.y, (float) Math.toDegrees(p.facing), 95f, 42f);
         for (int k = 0; k < w.pellets; k++) {
             float ang = p.facing + (k - (w.pellets - 1) / 2f) * w.spread;
             B b = new B();
@@ -971,6 +1294,42 @@ public class World {
         pushOutOfBox(p);
     }
 
+    /** 大肥鱼：前方扇形咸鱼斩 */
+    void doSlash(P p, Weapon w, float r) {
+        // 蓄力越久，后摇越长
+        p.fireCd = (0.55f + 0.35f * r) * fireMul(p);
+        p.castMax = 0f;
+        p.revealT = REVEAL_T;
+        p.fishCalm = 1.6f;
+        p.swingMax = 0.32f + 0.10f * r;
+        p.swingT = p.swingMax;
+        p.swingCharge = r;
+        float radius = 120f + 80f * r;
+        float dmg = w.dmg + 9f * r;
+        addArc(p.x, p.y, (float) Math.toDegrees(p.facing), radius, 62f);
+        for (P q : players) {
+            if (!q.alive || q.id == p.id) continue;
+            float dx = q.x - p.x, dy = q.y - p.y;
+            float d = (float) Math.sqrt(dx * dx + dy * dy);
+            if (d > radius + PLAYER_R) continue;
+            float dot = (dx * (float) Math.cos(p.facing) + dy * (float) Math.sin(p.facing)) / Math.max(1f, d);
+            if (dot < 0.30f) continue;                   // 前方约 ±72°
+            damage(q, dmg, p.id, q.x, q.y, false);
+            knock(q, dx, dy, w.knock * (1f + r));
+            q.castT = 0f;
+            q.charge = 0f;
+        }
+    }
+
+    /** 范围特效：角度 + 半径打包进一个 int 发给客户端 */
+    void addArc(float x, float y, float deg, float radius, float halfDeg) {
+        Arc a = new Arc();
+        a.x = x; a.y = y;
+        a.ang = deg; a.radius = radius; a.half = halfDeg;
+        if (arcs.size() >= 10) arcs.remove(0);
+        arcs.add(a);
+    }
+
     /** 咕咕嘎嘎：朝枪口方向滑出去 */
     void startDash(P p, Weapon w) {
         p.dashT = 0.22f;
@@ -985,6 +1344,7 @@ public class World {
 
     /** 真正把弹体 / 榴弹发出去（前摇结束时调用，方向用当下的朝向） */
     void shoot(P p, Weapon w) {
+        if (w.special == SP_SLASH) { doSlash(p, w, Math.min(1f, p.charge / CHARGE_MAX)); return; }
         boolean lob = w.special == SP_LOB || w.special == SP_SAUCE || w.special == SP_FISH;
         if (lob) {
             // 抛掷类：摇杆幅度决定落点，量化成 20 单位一档
@@ -1294,10 +1654,20 @@ public class World {
 
     /** 命中/爆炸结算，统一走这里（伤害、击杀、事件） */
     void damage(P p, float dmg, int ownerId, float x, float y, boolean boom) {
+        if (p.invulT > 0f) return;                   // 召唤师技能「盾」
+        if (p.dashT > 0f && Math.abs(p.weapon) % WEAPONS.length == W_PENGUIN) return;  // 滑铲无敌
         if (p.reviveT > 0f) return;                  // 刚爬起来无敌一下
         int wid = Math.abs(p.weapon) % WEAPONS.length;
         if (wid == W_GARLIC) dmg *= 0.8f;             // 蒜鸟：都别打了
         addEvent(boom ? EV_BOOM : EV_HIT, x, y, p.id);
+        addEvent(EV_DMG, x, y, Math.round(dmg));
+        if (Math.abs(p.weapon) % WEAPONS.length == W_FISH) p.fishCalm = Math.max(p.fishCalm, 1.6f);
+        if (p.tempHp > 0f) {
+            float absorb = Math.min(p.tempHp, dmg);
+            p.tempHp -= absorb;
+            dmg -= absorb;
+            if (dmg <= 0f) return;
+        }
         p.hp -= dmg;
         P owner = byId(ownerId);
         if (owner != null) owner.dmg += Math.round(dmg);
@@ -1321,6 +1691,7 @@ public class World {
             p.hp = 0;
             p.alive = false;
             p.deathT = time;
+            if (mode != MODE_POISON) p.respawnT = 3f;
             addEvent(EV_DEATH, p.x, p.y, p.id);
             if (owner != null) owner.kills++;
         }
@@ -1420,6 +1791,43 @@ public class World {
         }
     }
 
+    void respawn(P p) {
+        for (int tries = 0; tries < 40; tries++) {
+            float x = (float) (Math.random() * 2 - 1) * (radius * 0.7f);
+            float y = (float) (Math.random() * 2 - 1) * (radius * 0.7f);
+            if (!free(x, y)) continue;
+            if (dist(x, y, p.x, p.y) < 200f) continue;
+            p.x = x;
+            p.y = y;
+            break;
+        }
+        p.alive = true;
+        p.hp = 100f;
+        p.tempHp = 0f;
+        p.reviveT = 1.2f;
+        p.stun = 0f;
+        p.mark = 0;
+        p.slowT = 0f;
+        p.disarmT = 0f;
+        p.blindT = 0f;
+        p.castT = 0f;
+        p.charge = 0f;
+        p.fireCd = 0f;
+        p.revealT = 0f;
+        addEvent(EV_HEAL, p.x, p.y, p.id);
+    }
+
+    void stepCapture(float dt) {
+        boolean a = false, b = false;
+        for (P p : players) {
+            if (!p.alive) continue;
+            if (dist(p.x, p.y, zoneX, zoneY) > zoneR) continue;
+            if (p.team == 0) a = true; else b = true;
+        }
+        if (a && !b) { scoreA += Math.round(dt * 10f); scorePulse = 0.25f; }
+        else if (b && !a) { scoreB += Math.round(dt * 10f); scorePulse = 0.25f; }
+    }
+
     int aliveCount() {
         int c = 0;
         for (P p : players) if (p.alive) c++;
@@ -1427,9 +1835,12 @@ public class World {
     }
 
     void checkEnd() {
-        if (aliveCount() <= 1 || time > MATCH_MAX) {
-            state = OVER;
+        if (mode == MODE_POISON) {
+            if (aliveCount() <= 1 || time > MATCH_MAX) state = OVER;
+            return;
         }
+        if (mode == MODE_TRAINING) return;             // 训练营不结束，自己点退出
+        if (scoreA >= 60 || scoreB >= 60 || time > MATCH_MAX) state = OVER;
     }
 
     /** 视野：不在草丛里谁都看得见；在草丛里只有同丛的人看得见（开枪会短暂暴露） */
@@ -1442,7 +1853,7 @@ public class World {
     // ---------- BOT ----------
     // 每个角色偏好的交战距离（越大越喜欢远射）
     static final float[] BOT_PREF = {420f, 640f, 165f, 360f, 320f, 260f, 330f,
-            380f, 300f, 150f, 115f, 380f, 340f, 140f, 330f};
+            380f, 300f, 150f, 115f, 380f, 340f, 140f, 120f};
 
     /** 随机游走目标：一半概率去钻草丛，一半概率在安全区里瞎逛 */
     void pickWanderTarget(P p) {
@@ -1621,8 +2032,10 @@ public class World {
             float dot = (b.vx / bl) * (dx / Math.max(1f, d)) + (b.vy / bl) * (dy / Math.max(1f, d));
             if (dot > 0.86f) { danger = true; break; }
         }
-        if (danger && p.botShieldT <= 0 && Math.random() < 0.5f) p.botShieldT = 0.45f;
-        p.in.shield = p.botShieldT > 0;
+        // 快被打到就开召唤师盾（机器人统一带「盾」）
+        if (danger && p.sumCd <= 0f && p.in.summoner == 0 && Math.random() < 0.4f)
+            p.in.summoner = 1;
+        p.in.shield = false;
     }
 
     // ---------- 结算 ----------
@@ -1635,13 +2048,15 @@ public class World {
             r.damage = p.dmg;
             r.kills = p.kills;
             r.color = p.color;
-            r.survival = p.alive ? time : p.deathT;
+            r.survival = (p.alive || mode != MODE_POISON) ? time : p.deathT;
             rs.add(r);
         }
-        // 存活时间优先，其次伤害
+        // 毒圈：存活时间优先；其它模式：击杀优先
+        final boolean byKill = mode != MODE_POISON;
         java.util.Collections.sort(rs, new java.util.Comparator<Result>() {
             @Override
             public int compare(Result a, Result b) {
+                if (byKill && a.kills != b.kills) return a.kills > b.kills ? -1 : 1;
                 if (Math.abs(a.survival - b.survival) > 0.02f)
                     return a.survival > b.survival ? -1 : 1;
                 if (a.damage != b.damage) return a.damage > b.damage ? -1 : 1;
@@ -1672,6 +2087,19 @@ public class World {
         s.phaseLeft = Math.max(0f, phaseLeft);
         s.phaseMode = phaseMode;
         s.dps = dps();
+        s.mode = mode;
+        s.scoreA = scoreA;
+        s.scoreB = scoreB;
+        s.zoneX = zoneX;
+        s.zoneY = zoneY;
+        s.zoneR = zoneR;
+        s.nA = Math.min(arcs.size(), Snap.MAXA);
+        for (int i = 0; i < s.nA; i++) {
+            Arc a = arcs.get(i);
+            s.aX[i] = a.x; s.aY[i] = a.y;
+            s.aAng[i] = a.ang; s.aR[i] = a.radius;
+            s.aHalf[i] = a.half; s.aT[i] = a.t;
+        }
         s.n = Math.min(players.size(), Proto.MAXP);
         for (int i = 0; i < s.n; i++) {
             P p = players.get(i);
@@ -1695,6 +2123,17 @@ public class World {
             s.combo[i] = (byte) Math.min(3, p.combo);
             s.disarm[i] = Math.max(0f, p.disarmT);
             s.blind[i] = p.blindT > 0f;
+            s.summoner[i] = (byte) (Math.abs(p.summoner) % 4);
+            s.sumCd[i] = Math.max(0f, p.sumCd);
+            s.invul[i] = p.invulT > 0f;
+            s.skillCd[i] = Math.max(0f, p.skillCd);
+            s.respawnT[i] = Math.max(0f, p.respawnT);
+            s.respawnT[i] = Math.max(0f, p.respawnT);
+            s.tempHp[i] = Math.max(0f, p.tempHp);
+            s.swingT[i] = Math.max(0f, p.swingT);
+            s.swingMax[i] = Math.max(0f, p.swingMax);
+            s.swingCh[i] = (byte) Math.round(Math.min(1f, p.swingCharge) * 100f);
+            s.team[i] = (byte) p.team;
         }
         s.nW = Math.min(waves.size(), Snap.MAXW);
         for (int i = 0; i < s.nW; i++) {

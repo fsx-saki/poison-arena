@@ -11,6 +11,16 @@ public final class Snap {
     public float phaseLeft;    // 当前阶段剩余秒
     public int phaseMode;      // 0=等待 1=收缩
     public float dps;          // 圈外每秒伤害
+    public int mode;           // 玩法模式
+    public static final int MAXA = 8;
+    public int nA;
+    public float[] aX = new float[MAXA], aY = new float[MAXA];
+    public float[] aAng = new float[MAXA], aR = new float[MAXA];
+    public float[] aHalf = new float[MAXA], aT = new float[MAXA];
+    public int scoreA, scoreB; // 据点比分
+    public float zoneX, zoneY, zoneR;
+    public float[] respawnT = new float[Proto.MAXP];
+    public byte[] team = new byte[Proto.MAXP];
 
     public int n;
     public int[] id = new int[Proto.MAXP];
@@ -33,6 +43,14 @@ public final class Snap {
     public byte[] combo = new byte[Proto.MAXP];    // 哈基米连哈 / 大狗叫连吼
     public float[] disarm = new float[Proto.MAXP]; // 被缴械剩余秒
     public boolean[] blind = new boolean[Proto.MAXP]; // 眼前一黑
+    public byte[] summoner = new byte[Proto.MAXP];   // 携带的召唤师技能
+    public float[] sumCd = new float[Proto.MAXP];    // 冷却剩余
+    public boolean[] invul = new boolean[Proto.MAXP]; // 无敌盾生效中
+    public float[] skillCd = new float[Proto.MAXP];  // 角色技能冷却剩余
+    public float[] tempHp = new float[Proto.MAXP];   // 大肥鱼临时血
+    public float[] swingT = new float[Proto.MAXP];   // 咸鱼挥砍剩余
+    public float[] swingMax = new float[Proto.MAXP];
+    public byte[] swingCh = new byte[Proto.MAXP];    // 蓄力比例 0~100
 
     // 地图（只在 hasMap 的帧里有效）
     public int mapVer = -1;
@@ -73,7 +91,7 @@ public final class Snap {
     public byte[] ek = new byte[Proto.MAXE];
     public float[] ex = new float[Proto.MAXE];
     public float[] ey = new float[Proto.MAXE];
-    public byte[] ea = new byte[Proto.MAXE];
+    public int[] ea = new int[Proto.MAXE];
 
     public long recvAt;
 

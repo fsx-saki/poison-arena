@@ -32,7 +32,9 @@ public class GameClient implements Session {
     volatile String err;
     boolean welcome;
     volatile int myClass;
+    volatile int mySummoner;
     volatile int lobbyState;
+    volatile int lobbyMode;
     volatile int readyN, pickedN, totalN;
     volatile boolean meReady;
     volatile boolean mePicked;
@@ -66,6 +68,7 @@ public class GameClient implements Session {
                     myId = f.readUnsignedByte();
                 } else if (type == Proto.LOBBY) {
                     int st = f.readUnsignedByte();
+                    lobbyMode = f.readUnsignedByte();
                     int n = f.readUnsignedByte();
                     List<String> l = new ArrayList<String>();
                     int rn = 0, pn = 0;
@@ -76,9 +79,11 @@ public class GameClient implements Session {
                         int wp = f.readUnsignedByte();
                         boolean rdy = f.readBoolean();
                         boolean pk = f.readBoolean();
+                        int smn = f.readUnsignedByte();
                         if (rdy) rn++;
                         if (pk) pn++;
                         if (pid == myId) {
+                            mySummoner = smn;
                             myClass = wp;
                             meReady = rdy;
                             mePicked = pk;
@@ -121,6 +126,8 @@ public class GameClient implements Session {
         }
     }
 
+    public void setMode(int m) { }
+
     public void setReady(final boolean r) {
         if (out == null || !running) return;
         meReady = r;
@@ -139,10 +146,11 @@ public class GameClient implements Session {
 
     public boolean isReady() { return meReady; }
 
-    public void pick(int w) {
+    public void pick(int w, int sm) {
         mePicked = true;
         myClass = Math.abs(w) % World.WEAPONS.length;
-        setClass(w);
+        mySummoner = Math.abs(sm) % 4;
+        setClass(w, sm);
     }
 
     public boolean iAmPicked() { return mePicked; }
@@ -166,6 +174,9 @@ public class GameClient implements Session {
                     d.writeFloat(in.ay);
                     d.writeBoolean(in.fire);
                     d.writeBoolean(in.shield);
+                    d.writeByte(in.summoner);
+                    d.writeByte(in.skill);
+                    d.writeBoolean(in.aimSnap);
                 }
             });
             synchronized (this) {
@@ -178,13 +189,14 @@ public class GameClient implements Session {
         }
     }
 
-    public void setClass(int w) {
+    public void setClass(int w, int sm) {
         myClass = Math.abs(w) % World.WEAPONS.length;
+        mySummoner = Math.abs(sm) % 4;
         if (out == null || !running) return;
-        final int ww = myClass;
+        final int ww = myClass, ss = mySummoner;
         try {
             byte[] b = Proto.frame(Proto.CLASS, new Proto.Body() {
-                public void write(DataOutputStream d) throws IOException { d.writeByte(ww); }
+                public void write(DataOutputStream d) throws IOException { d.writeByte(ww); d.writeByte(ss); }
             });
             synchronized (this) {
                 out.write(b);
@@ -196,6 +208,10 @@ public class GameClient implements Session {
     }
 
     public int myClass() { return myClass; }
+
+    public int mySummoner() { return mySummoner; }
+
+    public int lobbyMode() { return lobbyMode; }
 
     public Snap snap() { return snap; }
 

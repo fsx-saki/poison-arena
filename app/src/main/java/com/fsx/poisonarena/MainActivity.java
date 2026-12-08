@@ -42,7 +42,9 @@ public class MainActivity extends Activity {
     Session session;
     GameView gv;
 
-    TextView lobbyPlayers, lobbyInfo, lobbyHint;
+    TextView lobbyPlayers, lobbyInfo, lobbyHint, modeLabel;
+    LinearLayout modeRow;
+    boolean hostMode;
     boolean inLobby, inSelect;
     TextView readyBtn, selectHint, selectCount, confirmBtn;
     View selectList;
@@ -51,6 +53,8 @@ public class MainActivity extends Activity {
     SelectBg selectBg;
     View[] cardViews;
     int selKind = -1;
+    int sumKind = 0;
+    View[] sumViews;
     String inSelectKey = "";
     Runnable lobbyPoll;
     boolean inGame;
@@ -119,7 +123,7 @@ public class MainActivity extends Activity {
         TextView title = Ui.text(this, "神人vs入机", 34, 0xFF3DDC84, true);
         title.setGravity(Gravity.CENTER);
         p.addView(title);
-        TextView sub = Ui.text(this, "同一 WiFi 联机，俯视 2.5D，七个角色，有草丛也有水", 13, 0xFF8B97A6, false);
+        TextView sub = Ui.text(this, "同一 WiFi 联机，俯视 2.5D，十五个角色，有草丛也有水", 13, 0xFF8B97A6, false);
         sub.setGravity(Gravity.CENTER);
         p.addView(sub);
         p.addView(Ui.spacer(this, 20));
@@ -151,13 +155,38 @@ public class MainActivity extends Activity {
         });
         p.addView(join, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 58)));
+        p.addView(Ui.spacer(this, 10));
+
+        TextView training = Ui.ghostButton(this, "单机训练营（木桩 / 无限冷却）", 0xFFB8C2CE);
+        training.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                myName = sanitize(nameField.getText().toString());
+                prefs.edit().putString("name", myName).apply();
+                startHost();
+                if (server == null) return;
+                server.setMode(World.MODE_TRAINING);
+                for (int i = 0; i < 3; i++) server.addBot();
+                server.setReady(true);
+                refreshLobby();
+            }
+        });
+        p.addView(training, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
 
         p.addView(Ui.spacer(this, 14));
         TextView hint = Ui.text(this, "同一 WiFi 2~8 人，一人建房，其余加入", 12, 0xFF6B7684, false);
         hint.setGravity(Gravity.CENTER);
         p.addView(hint);
 
-        root.addView(p);
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout holder = new LinearLayout(this);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        holder.setGravity(Gravity.CENTER);
+        holder.addView(p);
+        sv.addView(holder);
+        root.addView(sv);
     }
 
     String sanitize(String s) {
@@ -311,8 +340,35 @@ public class MainActivity extends Activity {
         String ipText = isHost ? ("本机 IP  " + GameClient.localIp() + "   端口 " + Proto.PORT_TCP)
                 : "已连接房主";
         lobbyInfo = Ui.text(this, ipText, 13, 0xFF8B97A6, false);
+        hostMode = isHost;
         lobbyInfo.setGravity(Gravity.CENTER);
         p.addView(lobbyInfo);
+        p.addView(Ui.spacer(this, 8));
+
+        modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int m = 0; m < 4; m++) {
+            final int mm = m;
+            TextView chip = Ui.text(this, World.MODE_NAME[m], 12, 0xFFB8C2CE, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f);
+            clp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
+            chip.setLayoutParams(clp);
+            modeRow.addView(chip);
+            if (isHost) {
+                chip.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        if (server != null) server.setMode(mm);
+                        refreshLobby();
+                    }
+                });
+            }
+        }
+        p.addView(modeRow);
+        modeLabel = Ui.text(this, "", 12, 0xFF8B97A6, false);
+        modeLabel.setGravity(Gravity.CENTER);
+        p.addView(modeLabel);
         p.addView(Ui.spacer(this, 8));
 
         lobbyPlayers = Ui.text(this, "", 15, 0xFFE6EDF3, false);
@@ -497,6 +553,34 @@ public class MainActivity extends Activity {
         selectInfo.setPadding(0, Ui.dp(this, 4), 0, 0);
         left.addView(selectInfo, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView sumLbl = Ui.text(this, "召唤师技能", 12, 0xFF8FA2B5, false);
+        sumLbl.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 3));
+        left.addView(sumLbl);
+        LinearLayout sumRow = new LinearLayout(this);
+        sumRow.setOrientation(LinearLayout.HORIZONTAL);
+        sumViews = new View[4];
+        for (int k = 0; k < 4; k++) {
+            final int kk = k;
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.VERTICAL);
+            chip.setGravity(Gravity.CENTER);
+            TextView nmk = Ui.text(this, World.SUM_NAME[k], 14, 0xFFFFFFFF, true);
+            nmk.setGravity(Gravity.CENTER);
+            chip.addView(nmk);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1f);
+            clp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
+            sumRow.addView(chip, clp);
+            sumViews[k] = chip;
+            chip.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (session != null && session.iAmPicked()) { toast("已经确定了，不能改"); return; }
+                    sumKind = kk;
+                    styleSummoner();
+                }
+            });
+        }
+        left.addView(sumRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         body.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.05f));
 
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
@@ -533,7 +617,7 @@ public class MainActivity extends Activity {
         confirmBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (session == null || session.iAmPicked()) return;
-                session.pick(selKind < 0 ? 0 : selKind);
+                session.pick(selKind < 0 ? 0 : selKind, sumKind);
                 inSelectKey = "";
                 refreshSelect();
             }
@@ -570,12 +654,27 @@ public class MainActivity extends Activity {
             confirmBtn.setTextColor(picked ? 0xFF6F8A7C : 0xFF06210F);
         }
 
+        if (picked) sumKind = session.mySummoner();
+        styleSummoner();
         if (portrait != null) portrait.setKind(selKind);
         if (selectBg != null) selectBg.setKind(selKind);
         buildInfo(selKind, picked && selKind == cur);
 
         for (int i = 0; i < cardViews.length; i++) {
             styleCard(cardViews[i], i, picked && i == cur, i == selKind && !picked);
+        }
+    }
+
+    void styleSummoner() {
+        if (sumViews == null) return;
+        for (int k = 0; k < sumViews.length; k++) {
+            boolean on = k == sumKind;
+            LinearLayout chip = (LinearLayout) sumViews[k];
+            android.graphics.drawable.GradientDrawable bg = Ui.round(
+                    on ? 0xFF1E3A56 : 0x9922303C, Ui.dp(this, 10));
+            bg.setStroke(Ui.dp(this, on ? 2 : 1), on ? 0xFF6FC3FF : 0x22FFFFFF);
+            chip.setBackground(bg);
+            chip.setAlpha(on ? 1f : 0.72f);
         }
     }
 
@@ -725,6 +824,19 @@ public class MainActivity extends Activity {
             readyBtn.setText(r ? "取消准备" : "准备");
             readyBtn.setBackground(Ui.round(r ? 0xFF2A3340 : 0xFF3DDC84, Ui.dp(this, 26)));
             readyBtn.setTextColor(r ? 0xFFB8C2CE : 0xFF06210F);
+        }
+        int m = session.lobbyMode() % 4;
+        if (modeLabel != null) modeLabel.setText(World.MODE_DESC[m]);
+        if (modeRow != null) {
+            for (int k = 0; k < modeRow.getChildCount(); k++) {
+                TextView chip = (TextView) modeRow.getChildAt(k);
+                boolean on = k == m;
+                android.graphics.drawable.GradientDrawable bg = Ui.round(
+                        on ? 0xFF143726 : 0xCC131A22, Ui.dp(this, 10));
+                bg.setStroke(Ui.dp(this, on ? 2 : 1), on ? 0xFF3DDC84 : 0x22FFFFFF);
+                chip.setBackground(bg);
+                chip.setTextColor(on ? 0xFF7CF5B0 : 0xFF7E8A96);
+            }
         }
     }
 
