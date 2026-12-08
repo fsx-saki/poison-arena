@@ -32,6 +32,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
+    /** 主界面显示的版本号，用来确认装的是哪一版 */
+    public static final String VERSION = "v1.1.1";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -177,6 +179,10 @@ public class MainActivity extends Activity {
         TextView hint = Ui.text(this, "同一 WiFi 2~8 人，一人建房，其余加入", 12, 0xFF6B7684, false);
         hint.setGravity(Gravity.CENTER);
         p.addView(hint);
+        p.addView(Ui.spacer(this, 10));
+        TextView ver = Ui.text(this, VERSION + " · 15 角色 · 技能 / 召唤师 / 4 模式", 11, 0xFF5C6673, false);
+        ver.setGravity(Gravity.CENTER);
+        p.addView(ver);
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
