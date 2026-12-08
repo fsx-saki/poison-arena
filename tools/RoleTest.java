@@ -551,6 +551,145 @@ public class RoleTest {
         for (int i = 0; i < 200; i++) tw.update(0.0333f);
         check("训练营不会结束", tw.state == World.PLAYING, "state=" + tw.state);
 
+        // ================= 技能库（数据驱动） =================
+        int missing = 0;
+        for (int i = 0; i < World.WEAPONS.length; i++) {
+            Skill sk = Skills.of(i);
+            if (sk == null || sk.role != i || sk.name == null || sk.name.isEmpty() || sk.cd <= 0f) missing++;
+        }
+        check("15 个角色都配了技能数据", missing == 0, "missing=" + missing);
+
+        boolean allCast = true;
+        for (int i = 0; i < World.WEAPONS.length; i++) {
+            World cw = make(i, World.W_RIFLE);
+            World.P me = cw.byId(1);
+            me.skillCd = 0f;
+            me.in.skill = 1;
+            cw.update(0.0333f);
+            if (Math.abs(me.skillCd - Skills.of(i).cd) > 0.02f) {
+                allCast = false;
+                System.out.println("    cd mismatch role=" + i + " cd=" + me.skillCd);
+            }
+        }
+        check("每个角色技能都能放、冷却取注册表", allCast, "");
+
+        // 特效库：编号 / 大小打包往返
+        check("特效打包往返", Fx.idOf(Fx.pack(Fx.WATER, 1.5f)) == Fx.WATER
+                        && Math.abs(Fx.scaleOf(Fx.pack(Fx.WATER, 1.5f)) - 1.5f) < 0.01f,
+                "packed=" + Fx.pack(Fx.WATER, 1.5f));
+        check("技能都带特效编号", Skills.of(World.W_FLAME).vfx == Fx.FIRE
+                        && Skills.of(World.W_FISH).vfx == Fx.WATER
+                        && Skills.of(World.W_DOGE).vfx == Fx.SHOCK,
+                "");
+
+        // 火墙：三道火
+        w = make(World.W_FLAME, World.W_RIFLE);
+        w.byId(1).facing = 0f;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.05f);
+        check("火墙铺三道火", w.fires.size() == 3, "fires=" + w.fires.size());
+
+        // 三连炮：三颗榴弹，落点错开
+        w = make(World.W_GRENADE, World.W_RIFLE);
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.05f);
+        check("三连炮三颗榴弹", w.lobs.size() == 3, "lobs=" + w.lobs.size());
+
+        // 蒜雾：八发缴械弹
+        w = make(World.W_GARLIC, World.W_RIFLE);
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.05f);
+        int disarmBullets = 0;
+        for (World.B b : w.bullets) if (b.special == World.SP_DISARM) disarmBullets++;
+        check("蒜雾八方向缴械弹", disarmBullets == 8, "n=" + disarmBullets);
+
+        // 长鸣：大范围显形 + 减速
+        w = make(World.W_PING, World.W_RIFLE);
+        w.byId(2).x = 300f;
+        w.byId(2).revealT = 0f;
+        w.byId(2).slowT = 0f;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.05f);
+        check("长鸣照出并减速", w.byId(2).revealT > 1f && w.byId(2).slowT > 1f,
+                "reveal=" + w.byId(2).revealT + " slow=" + w.byId(2).slowT);
+
+        // 审判：直接两层印记
+        w = make(World.W_PRIEST, World.W_RIFLE);
+        w.byId(2).x = 150f;
+        w.byId(2).mark = 0;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.05f);
+        check("审判挂两层印记", w.byId(2).mark == 2, "mark=" + w.byId(2).mark);
+
+        // 连滑：两段位移
+        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w.byId(1).facing = 0f;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.05f);
+        check("连滑第一段起步", w.byId(1).dashT > 0f && w.byId(1).dashN == 1,
+                "dashT=" + w.byId(1).dashT + " dashN=" + w.byId(1).dashN);
+        float dashX0 = w.byId(1).x;
+        idle(w, 0.5f);
+        check("连滑接上第二段", w.byId(1).dashT > 0f && w.byId(1).x > dashX0 + 100f,
+                "x=" + w.byId(1).x + " dashT=" + w.byId(1).dashT);
+
+        // 跃水：位移 + 回血
+        w = make(World.W_FISH, World.W_RIFLE);
+        w.byId(1).x = 0f;
+        w.byId(1).facing = 0f;
+        w.byId(1).hp = 50f;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.05f);
+        check("跃水向前位移并回血",
+                w.byId(1).x > 180f && w.byId(1).hp > 60f,
+                "x=" + w.byId(1).x + " hp=" + w.byId(1).hp);
+
+        // 狂吠：无视连击直接爆发
+        w = make(World.W_DOGE, World.W_RIFLE);
+        w.byId(2).x = 150f;
+        w.byId(1).facing = 0f;
+        w.byId(1).combo = 0;
+        before = w.byId(2).hp;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.1f);
+        check("狂吠无视连击直接爆发", before - w.byId(2).hp >= 23f,
+                "dmg=" + (before - w.byId(2).hp));
+
+        // 压制：五连发扇形，正面能扫到
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        w.byId(1).facing = 0f;
+        w.byId(2).x = 200f;
+        before = w.byId(2).hp;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.4f);
+        check("压制扫到正面敌人", before - w.byId(2).hp >= 7f, "dmg=" + (before - w.byId(2).hp));
+
+        // 贯穿：一发穿三人
+        w = make(World.W_SNIPER, World.W_RIFLE);
+        w.byId(1).facing = 0f;
+        w.addPlayer(3, "C", false);
+        World.P c = w.byId(3);
+        c.weapon = World.W_RIFLE;
+        c.bot = false;
+        c.x = 340f; c.y = 0f; c.hp = 100f;
+        c.alive = true; c.reviveT = 0f; c.respawnT = 0f;
+        w.byId(2).x = 200f;
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
+        idle(w, 0.5f);
+        check("贯穿一发穿两人",
+                w.byId(2).hp < 60f && c.hp < 60f,
+                "hp2=" + w.byId(2).hp + " hp3=" + c.hp);
+
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);
     }

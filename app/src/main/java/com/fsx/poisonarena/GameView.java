@@ -62,7 +62,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     static final int FX_BOOM = 0, FX_FIRE = 1, FX_HOLY = 2, FX_SHOUT = 3, FX_RIPPLE = 4,
             FX_DEATH = 5, FX_SHIELD = 6, FX_IMPACT = 7, FX_SPARK = 8,
             FX_MUZZLE = 9, FX_MUZZLE_SG = 10, FX_SPLASH = 11,
-            FX_SLASH = 12, FX_FAN = 13, FX_RING = 14, FX_SMOKE = 15, FX_STAR = 16, FX_TRACE = 17;
+            FX_SLASH = 12, FX_FAN = 13, FX_RING = 14, FX_SMOKE = 15, FX_STAR = 16, FX_TRACE = 17,
+            FX2_SLASH = 18, FX2_GLOW = 19, FX2_RING = 20, FX2_SMOKE = 21, FX2_STAR = 22, FX2_TRACE = 23;
     static final FxDef[] FXDEF = {
             new FxDef(R.drawable.fx_boom, 160, 21f, 300f, 250f, true, 0.12f),
             new FxDef(R.drawable.fx_fire, 128, 24f, 168f, 134f, true, 0.02f),
@@ -608,6 +609,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 }
                 spawnFx(FX_STAR, ex, ey, 1.1f, 0f, 0xFFFFD54F);
                 spark(ex, ey, 0xFFFFD54F, 10);
+            } else if (k == World.EV_VFX) {
+                playVfx(who, ex, ey);
             } else if (k == World.EV_POISON) {
                 if (who == myId) hurtFlash = Math.max(hurtFlash, 0.25f);
             }
@@ -1106,51 +1109,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                     default: break;
                 }
             }
-            // 技能
+            // 技能：形状 / 半径全部来自 Skills 注册表，数据改了预览自动跟着变
             if (skDragLen() > 0f) {
                 float ang = skDragLen() > 10 * dp
                         ? (float) Math.toDegrees(Math.atan2(skDragY, skDragX)) : faceDeg;
-                int fill = 0x33FFC857, line = 0xCCFFC857;
-                int sk = kind;
-                switch (sk) {
-                    case World.W_RIFLE: gFan(c, px, py, ang, 700f, 12f, fill, line); break;
-                    case World.W_SNIPER: gLine(c, px, py, ang, 1100f, 5f, fill, line); break;
-                    case World.W_SHOTGUN: gFan(c, px, py, ang, 520f, 26f, fill, line); break;
-                    case World.W_GRENADE:
-                        for (int i = 0; i < 3; i++) {
-                            float d = 300f + i * 90f;
-                            float aa = ang + (i - 1) * 9f;
-                            gCircle(c, px + (float) Math.cos(Math.toRadians(aa)) * d,
-                                    py + (float) Math.sin(Math.toRadians(aa)) * d, 70f, fill, line);
-                        }
-                        break;
-                    case World.W_FLAME:
-                        for (int i = 0; i < 3; i++) {
-                            float d = 120f + i * 85f;
-                            gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * d,
-                                    py + (float) Math.sin(Math.toRadians(ang)) * d, 96f, fill, line);
-                        }
-                        break;
-                    case World.W_FROG: gCircle(c, px, py, 160f, fill, line); break;
-                    case World.W_PRIEST: gCircle(c, px, py, 260f, fill, line); break;
-                    case World.W_SAUCE: gCircle(c, px, py, 200f, fill, line); break;
-                    case World.W_GARLIC: gCircle(c, px, py, 700f, fill, line); break;
-                    case World.W_DOGE: gFan(c, px, py, ang, 280f, 78f, fill, line); break;
-                    case World.W_HAJIMI:
-                        gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * 200f,
-                                py + (float) Math.sin(Math.toRadians(ang)) * 200f, 160f, fill, line);
-                        gLine(c, px, py, ang, 200f, 26f, fill, line);
-                        break;
-                    case World.W_PING: gCircle(c, px, py, 520f, fill, line); break;
-                    case World.W_BALL: gCircle(c, px, py, 700f, fill, line); break;
-                    case World.W_PENGUIN: gLine(c, px, py, ang, 334f, 44f, fill, line); break;
-                    case World.W_FISH:
-                        gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * 220f,
-                                py + (float) Math.sin(Math.toRadians(ang)) * 220f, 160f, fill, line);
-                        gLine(c, px, py, ang, 220f, 26f, fill, line);
-                        break;
-                    default: break;
-                }
+                previewSkill(c, Skills.of(kind), px, py, ang, 0x33FFC857, 0xCCFFC857);
             }
             // 召唤师
             if (sumDragLen() > 0f) {
@@ -1162,6 +1125,101 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 else gCircle(c, px, py, 90f, fill, line);
             }
         }
+    }
+
+    /** 技能作用范围预览：只认 mode / shape / range，不认具体角色 */
+    void previewSkill(Canvas c, Skill s, float px, float py, float angDeg, int fill, int line) {
+        if (s == null) return;
+        double rad = Math.toRadians(angDeg);
+        float ux = (float) Math.cos(rad), uy = (float) Math.sin(rad);
+        switch (s.mode) {
+            case Skill.MODE_PROJECTILE: {
+                if (s.shape == Skill.SHAPE_RADIAL) {
+                    float r = s.speed * s.life;
+                    gCircle(c, px, py, r, fill, line);
+                    for (int i = 0; i < 8; i++) {
+                        float aa = i * 45f;
+                        gLine(c, px, py, aa, r, 6f, fill, line);
+                    }
+                } else if (s.shots <= 1) {
+                    gLine(c, px, py, angDeg, s.speed * s.life, 6f, fill, line);
+                } else {
+                    float half = (float) Math.toDegrees(s.spread * (s.shots - 1) / 2f) + 4f;
+                    gFan(c, px, py, angDeg, s.speed * s.life, half, fill, line);
+                }
+                break;
+            }
+            case Skill.MODE_LOB:
+            case Skill.MODE_ZONE: {
+                float r = s.mode == Skill.MODE_LOB ? s.radius : s.zoneR;
+                int n = Math.max(1, s.shots);
+                for (int i = 0; i < n; i++) {
+                    float d = s.range + i * s.rangeStep;
+                    float aa = angDeg + (s.mode == Skill.MODE_LOB
+                            ? (i - (n - 1) / 2f) * (float) Math.toDegrees(s.spread) : 0f);
+                    double a2 = Math.toRadians(aa);
+                    gCircle(c, px + (float) Math.cos(a2) * d, py + (float) Math.sin(a2) * d,
+                            r, fill, line);
+                }
+                break;
+            }
+            case Skill.MODE_BLINK:
+            case Skill.MODE_DASH: {
+                float len = s.mode == Skill.MODE_DASH ? s.speed * s.dashT * Math.max(1, s.shots) : s.range;
+                gLine(c, px, py, angDeg, len, 30f, fill, line);
+                float r = s.radius > 0f ? s.radius : 60f;
+                gCircle(c, px + ux * len, py + uy * len, r, fill, line);
+                break;
+            }
+            case Skill.MODE_AREA:
+            default: {
+                if (s.shape == Skill.SHAPE_FAN) {
+                    gFan(c, px, py, angDeg, s.range, s.half, fill, line);
+                } else if (s.shape == Skill.SHAPE_POINT) {
+                    gCircle(c, px + ux * s.range, py + uy * s.range, s.range, fill, line);
+                } else {
+                    gCircle(c, px, py, s.range, fill, line);
+                }
+                break;
+            }
+        }
+    }
+
+    /** Fx 库的贴图种类 → 实际贴图序号 */
+    static int fxTex(int sprite) {
+        switch (sprite) {
+            case Fx.S_GLOW: return FX2_GLOW;
+            case Fx.S_RING: return FX2_RING;
+            case Fx.S_SMOKE: return FX2_SMOKE;
+            case Fx.S_STAR: return FX2_STAR;
+            case Fx.S_SLASH: return FX2_SLASH;
+            case Fx.S_TRACE: return FX2_TRACE;
+            case Fx.S_RIPPLE: return FX_RIPPLE;
+            case Fx.S_BOOM: return FX_BOOM;
+            case Fx.S_SPARK: return FX_SPARK;
+            default: return -1;
+        }
+    }
+
+    /** 播一个 Fx 库特效：服务端只说「哪个特效、多大」，配方在这里统一查 */
+    void playVfx(int packed, float wx, float wy) {
+        int id = Fx.idOf(packed);
+        float sc = Fx.scaleOf(packed);
+        Fx.Spec sp = Fx.of(id);
+        int tex = fxTex(sp.sprite);
+        if (tex >= 0) spawnFx(tex, wx, wy, sp.scale * sc, frand(id * 31 + 7) * 360f, sp.color);
+        if (id == Fx.WATER) {
+            spawnFx(FX_SPLASH, wx, wy, 0.85f * sc, 0f);
+            spawnFx(FX_RIPPLE, wx, wy, 1.1f * sc, 0f, 0xAA9FE8FF);
+        } else if (id == Fx.SHOCK) {
+            spawnFx(FX_SHOUT, wx, wy, 0.8f + 0.5f * sc, 0f);
+            addBoom(wx, wy, 180f * sc, 0xFFE1BEE7, 0.26f);
+        } else if (id == Fx.HEAL) {
+            addBoom(wx, wy, 140f * sc, 0xFF7CF5B0, 0.3f);
+        } else if (id == Fx.CAST) {
+            addBoom(wx, wy, 120f * sc, 0xFFFFC857, 0.22f);
+        }
+        if (sp.sparks > 0) spark(wx, wy, sp.color2, Math.max(2, (int) (sp.sparks * sc)));
     }
 
     float skDragLen() { return skillPtr >= 0 ? (float) Math.sqrt(skDragX * skDragX + skDragY * skDragY) : 0f; }

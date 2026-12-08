@@ -148,31 +148,10 @@ public class World {
     };
     public static final float[] SUM_CD = { 15f, 20f, 25f, 22f };
 
-    /** 每个角色一个主动技能：名字 / 说明 / 冷却 */
-    public static final String[] SKILL_NAME = {
-            "压制", "贯穿", "双管", "三连炮", "火墙", "回春", "审判",
-            "鸭油", "蒜雾", "狂吠", "炸毛冲", "长鸣", "花式运球", "连滑", "跃水"
-    };
-    public static final String[] SKILL_DESC = {
-            "向前方扫出五发子弹",
-            "一发穿三人，伤害加倍",
-            "两轮霰弹一起轰",
-            "连丢三颗小榴弹",
-            "在面前铺三道火墙",
-            "立刻回 35 血并推开身边人",
-            "周围敌人直接挂两层印记",
-            "鸭油四溅，留一片酱",
-            "八个方向撒缴械蒜头",
-            "不管连击，直接来一发爆发吼",
-            "向前猛冲，落地炸毛",
-            "长鸣一声，大范围照出敌人并减速",
-            "八个方向运球，撞墙反弹",
-            "连滑两段，撞到的都会被铲",
-            "向前跃水，砸地回血"
-    };
-    public static final float[] SKILL_CD = {
-            9f, 10f, 8f, 12f, 12f, 14f, 12f, 11f, 13f, 12f, 12f, 14f, 12f, 11f, 13f
-    };
+    /** 每个角色一个主动技能：数据都在 {@link Skills#ALL} 里，这里只是给 UI 用的视图 */
+    public static final String[] SKILL_NAME = Skills.NAME;
+    public static final String[] SKILL_DESC = Skills.DESC;
+    public static final float[] SKILL_CD = Skills.CD;
 
     /** 奶蛙蓄力上限（秒） */
     public static final float CHARGE_MAX = 1.10f;
@@ -202,7 +181,7 @@ public class World {
     public static final int EV_HIT = 1, EV_BLOCK = 2, EV_DEATH = 3, EV_POISON = 4, EV_BOOM = 5,
             EV_SHOUT = 6, EV_MARK = 7, EV_JUDGE = 8, EV_HEAL = 9, EV_BURN = 10, EV_STUN = 11,
             EV_WAVE = 12, EV_WAVE_HIT = 13, EV_SPLASH = 14, EV_DMG = 15, EV_ARC = 16,
-            EV_KILL = 17, EV_HEALNUM = 18;
+            EV_KILL = 17, EV_HEALNUM = 18, EV_VFX = 19;
 
     // 阶段：{等待秒, 收缩秒, 目标半径, 圈外DPS}
     static final float[][] PHASES = {
@@ -280,6 +259,8 @@ public class World {
         public float respawnT;      // 复活倒计时（非毒圈模式）
         public int team;            // 据点模式 0/1
         public float dashT;         // 滑铲剩余
+        public float dashMax;       // 单段滑铲时长
+        public int dashN;           // 还能续几段
         public float dashVX, dashVY;
         public int hitMask;         // 滑铲/吼 只打一次
         public boolean wasWet;
@@ -562,6 +543,7 @@ public class World {
             p.slowT = 0;
             p.boostT = 0;
             p.dashT = 0;
+            p.dashN = 0;
             p.reviveUsed = false;
             p.respawnT = 0f;
             p.reviveT = 0;
@@ -903,7 +885,14 @@ public class World {
                 knock(q, p.dashVX, p.dashVY, 45f);
                 q.slowT = Math.max(q.slowT, 1.0f);
             }
-            if (p.dashT <= 0f) pushOutOfBox(p);
+            if (p.dashT <= 0f) {
+                pushOutOfBox(p);
+                if (p.dashN > 0) {                   // 连滑：接上下一段
+                    p.dashN--;
+                    p.dashT = p.dashMax;
+                    p.hitMask = 0;
+                }
+            }
             p.grassIdx = MapData.patchAt(p.x, p.y);
             p.revealT = Math.max(0f, p.revealT - dt);
             p.markCd = Math.max(0f, p.markCd - dt);
@@ -1087,152 +1076,172 @@ public class World {
         return b;
     }
 
-    /** 角色主动技能 */
+    /**
+     * 角色主动技能：数值与形状来自 {@link Skills} 注册表，这里只是通用执行器。
+     * 新技能优先靠数据表达；真的需要新机制再往 switch 里加一个 mode 分支。
+     */
     void castSkill(P p, Weapon w) {
         int k = Math.abs(p.weapon) % WEAPONS.length;
-        p.skillCd = SKILL_CD[k];
-        p.revealT = REVEAL_T;
+        Skill s = Skills.of(k);
+        p.skillCd = s.cd;
+        p.revealT = Math.max(p.revealT, REVEAL_T);
         p.castT = 0f;
         p.charge = 0f;
-        switch (k) {
-            case W_RIFLE:
-                for (int i = 0; i < 5; i++)
-                    spawnBullet(p, p.facing + (i - 2) * 0.11f, 1500f, 0.6f, 4f, 8f, k, SP_NONE);
-                addEvent(EV_WAVE, p.x, p.y, 40);
-                break;
-            case W_SNIPER: {
-                B b = spawnBullet(p, p.facing, 2200f, 1.2f, 5f, 45f, k, SP_NONE);
-                b.pierce = 3;
-                b.knock = 60f;
-                addEvent(EV_WAVE_HIT, p.x, p.y, 30);
+        if (s.recover > 0f) p.fireCd = Math.max(p.fireCd, s.recover);
+
+        switch (s.mode) {
+            case Skill.MODE_PROJECTILE: {
+                int shots = Math.max(1, s.shots);
+                boolean radial = s.shape == Skill.SHAPE_RADIAL;
+                for (int i = 0; i < shots; i++) {
+                    float ang = radial
+                            ? p.facing + i * s.spread
+                            : p.facing + (i - (shots - 1) / 2f) * s.spread;
+                    B b = spawnBullet(p, ang, s.speed, s.life, s.radius, s.dmg, k, s.bulletSpecial);
+                    b.pierce = s.pierce;
+                    b.bounce = s.bounce;
+                    b.knock = s.knock;
+                }
+                addEvent(EV_VFX, p.x, p.y, Fx.pack(s.vfx, 0.8f + shots * 0.05f));
                 break;
             }
-            case W_SHOTGUN:
-                for (int round = 0; round < 2; round++)
-                    for (int i = 0; i < w.pellets; i++)
-                        spawnBullet(p, p.facing + (i - (w.pellets - 1) / 2f) * w.spread
-                                + (round == 0 ? -0.05f : 0.05f), w.speed, w.life, w.r, 7f, k, SP_NONE)
-                                .knock = 90f;
-                addEvent(EV_WAVE, p.x, p.y, 50);
-                break;
-            case W_GRENADE:
-                for (int i = 0; i < 3; i++) {
+            case Skill.MODE_LOB: {
+                int shots = Math.max(1, s.shots);
+                for (int i = 0; i < shots; i++) {
+                    float ang = p.facing + (i - (shots - 1) / 2f) * s.spread;
+                    float dist = s.range + i * s.rangeStep;
                     G g = new G();
-                    float ang = p.facing + (i - 1) * 0.16f;
-                    float dist = 300f + i * 90f;
                     g.x0 = p.x; g.y0 = p.y;
                     g.tx = p.x + (float) Math.cos(ang) * dist;
                     g.ty = p.y + (float) Math.sin(ang) * dist;
                     g.dur = 0.7f + dist / 1800f;
                     g.owner = p.id;
                     g.x = g.x0; g.y = g.y0;
-                    g.dmg = 13f; g.aoeR = 70f;
+                    g.dmg = s.dmg;
+                    g.aoeR = s.radius;
                     g.kind = k;
                     if (lobs.size() >= 12) lobs.remove(0);
                     lobs.add(g);
                 }
-                break;
-            case W_FLAME:
-                for (int i = 0; i < 3; i++) {
-                    float d = 120f + i * 85f;
-                    burnAt(p.x + (float) Math.cos(p.facing) * d,
-                           p.y + (float) Math.sin(p.facing) * d, p.id);
-                }
-                break;
-            case W_FROG:
-                p.hp = Math.min(100f, p.hp + 35f);
-                addEvent(EV_HEAL, p.x, p.y, p.id);
-                addEvent(EV_HEALNUM, p.x, p.y, 35);
-                for (P q : players) {
-                    if (!q.alive || q.id == p.id) continue;
-                    float dx = q.x - p.x, dy = q.y - p.y;
-                    if (dx * dx + dy * dy < 160f * 160f) knock(q, dx, dy, 120f);
-                }
-                break;
-            case W_PRIEST:
-                addEvent(EV_JUDGE, p.x, p.y, 260);
-                for (P q : players) {
-                    if (!q.alive || q.id == p.id) continue;
-                    float dx = q.x - p.x, dy = q.y - p.y;
-                    if (dx * dx + dy * dy > 260f * 260f) continue;
-                    q.mark = Math.min(2, q.mark + 2);
-                    q.markCd = 0.6f;
-                }
-                break;
-            case W_SAUCE: {
-                explodeAt(p.x, p.y, 200f, 12f, p.id);
-                F f = new F();
-                f.x = p.x; f.y = p.y; f.r = 200f;
-                f.maxLife = 3f; f.life = 3f;
-                f.owner = p.id; f.kind = 1; f.slow = 0.62f;
-                if (fires.size() >= Snap.MAXF) fires.remove(0);
-                fires.add(f);
+                addEvent(EV_VFX, p.x, p.y, Fx.pack(s.vfx, 0.9f));
                 break;
             }
-            case W_GARLIC:
-                for (int i = 0; i < 8; i++)
-                    spawnBullet(p, p.facing + i * (float) (Math.PI / 4), 900f, 0.6f, 10f, 0f,
-                            k, SP_DISARM);
-                addEvent(EV_WAVE, p.x, p.y, 70);
-                break;
-            case W_DOGE: {
-                int save = p.combo;
-                p.combo = 3;
-                doShout(p, w);
-                p.combo = 0;
-                p.comboT = 0f;
-                if (save >= 3) p.combo = 0;
+            case Skill.MODE_ZONE: {
+                for (int i = 0; i < Math.max(1, s.shots); i++) {
+                    float d = s.range + i * s.rangeStep;
+                    addZone(p.x + (float) Math.cos(p.facing) * d,
+                            p.y + (float) Math.sin(p.facing) * d,
+                            s.zoneR, s.zoneT, p.id, 0, 1f);
+                }
+                addEvent(EV_VFX, p.x, p.y, Fx.pack(s.vfx, 1.1f));
                 break;
             }
-            case W_HAJIMI: {
-                float nx = p.x + (float) Math.cos(p.facing) * 200f;
-                float ny = p.y + (float) Math.sin(p.facing) * 200f;
+            case Skill.MODE_AREA: {
+                float cx = p.x, cy = p.y;
+                boolean fan = s.shape == Skill.SHAPE_FAN;
+                if (s.shape == Skill.SHAPE_POINT) {
+                    cx += (float) Math.cos(p.facing) * s.range;
+                    cy += (float) Math.sin(p.facing) * s.range;
+                }
+                hitArea(p, s, cx, cy, s.range, fan);
+                addArc(cx, cy, fan ? (float) Math.toDegrees(p.facing) : 0f,
+                        s.range, fan ? s.half : 180f);
+                addEvent(EV_VFX, cx, cy, Fx.packForRadius(s.vfx, s.range));
+                break;
+            }
+            case Skill.MODE_BLINK: {
+                addEvent(EV_VFX, p.x, p.y, Fx.pack(Fx.TRACE, 0.8f));
+                float nx = p.x + (float) Math.cos(p.facing) * s.range;
+                float ny = p.y + (float) Math.sin(p.facing) * s.range;
                 p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
                 p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
                 pushOutOfBox(p);
-                explodeAt(p.x, p.y, 160f, 14f, p.id);
-                addEvent(EV_JUDGE, p.x, p.y, 160);
+                float r = s.radius > 0f ? s.radius : s.range;
+                hitArea(p, s, p.x, p.y, r, false);
+                addArc(p.x, p.y, 0f, r, 180f);
+                addEvent(EV_VFX, p.x, p.y, Fx.packForRadius(s.vfx, r));
                 break;
             }
-            case W_PING:
-                addEvent(EV_JUDGE, p.x, p.y, 520);
-                for (P q : players) {
-                    if (!q.alive || q.id == p.id) continue;
-                    float dx = q.x - p.x, dy = q.y - p.y;
-                    if (dx * dx + dy * dy > 520f * 520f) continue;
-                    q.revealT = Math.max(q.revealT, 2f);
-                    q.slowT = Math.max(q.slowT, 1.5f);
-                }
-                break;
-            case W_BALL:
-                for (int i = 0; i < 8; i++) {
-                    B b = spawnBullet(p, p.facing + i * (float) (Math.PI / 4), 900f, 1.6f, 9f, 10f,
-                            k, SP_BALL);
-                    b.bounce = 2;
-                }
-                break;
-            case W_PENGUIN:
-                p.dashT = 0.44f;
-                p.dashVX = (float) Math.cos(p.facing) * 760f;
-                p.dashVY = (float) Math.sin(p.facing) * 760f;
+            case Skill.MODE_DASH: {
+                p.dashMax = s.dashT;
+                p.dashT = s.dashT;
+                p.dashN = Math.max(0, s.shots - 1);
+                p.dashVX = (float) Math.cos(p.facing) * s.speed;
+                p.dashVY = (float) Math.sin(p.facing) * s.speed;
                 p.hitMask = 0;
-                addEvent(EV_WAVE, p.x, p.y, 60);
-                break;
-            case W_FISH: {
-                float nx = p.x + (float) Math.cos(p.facing) * 220f;
-                float ny = p.y + (float) Math.sin(p.facing) * 220f;
-                p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
-                p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
-                pushOutOfBox(p);
-                explodeAt(p.x, p.y, 160f, 12f, p.id);
-                p.hp = Math.min(100f, p.hp + 15f);
-                addEvent(EV_SPLASH, p.x, p.y, 160);
-                addEvent(EV_HEALNUM, p.x, p.y, 15);
+                addEvent(EV_VFX, p.x, p.y, Fx.pack(s.vfx, 1f));
                 break;
             }
             default:
                 break;
         }
+
+        if (s.has(Skill.E_HEAL) && s.heal > 0f) {
+            p.hp = Math.min(100f, p.hp + s.heal);
+            addEvent(EV_HEAL, p.x, p.y, p.id);
+            addEvent(EV_HEALNUM, p.x, p.y, Math.round(s.heal));
+        }
+        // MODE_ZONE 已经把区域铺在面前了，这里只补「以自己为中心留一片」的技能（鸭油）
+        if (s.has(Skill.E_ZONE) && s.mode != Skill.MODE_ZONE) {
+            addZone(p.x, p.y, s.zoneR, s.zoneT, p.id, s.zoneSlow < 1f ? 1 : 0, s.zoneSlow);
+        }
+    }
+
+    /** 伤害 / 击退 / 减速 / 晕 / 缴械 / 印记 / 显形 / 打断，统一在这里结算 */
+    void hitArea(P p, Skill s, float cx, float cy, float radius, boolean fan) {
+        float cosA = (float) Math.cos(p.facing), sinA = (float) Math.sin(p.facing);
+        float minDot = (float) Math.cos(Math.toRadians(s.half));
+        for (P q : players) {
+            if (!q.alive || q.id == p.id) continue;
+            float dx = q.x - cx, dy = q.y - cy;
+            float d = (float) Math.sqrt(dx * dx + dy * dy);
+            if (d > radius + PLAYER_R) continue;
+            if (fan && d > 1f) {
+                float dot = (dx * cosA + dy * sinA) / d;
+                if (dot < minDot) continue;
+            }
+            if (s.has(Skill.E_DMG) && s.dmg > 0f) damage(q, s.dmg, p.id, q.x, q.y, false);
+            if (s.has(Skill.E_KNOCK) && s.knock > 0f) knock(q, dx, dy, s.knock);
+            if (s.has(Skill.E_SLOW)) q.slowT = Math.max(q.slowT, s.slowT);
+            if (s.has(Skill.E_STUN)) q.stun = Math.max(q.stun, s.stunT01 / 100f);
+            if (s.has(Skill.E_DISARM)) q.disarmT = Math.max(q.disarmT, s.disarmT01 / 100f);
+            if (s.has(Skill.E_MARK) && s.mark > 0) {
+                q.mark = Math.min(2, q.mark + s.mark);
+                q.markCd = 0.6f;
+                addEvent(EV_MARK, q.x, q.y, 9);
+            }
+            if (s.has(Skill.E_REVEAL)) q.revealT = Math.max(q.revealT, s.revealT);
+            if (s.has(Skill.E_INTERRUPT)) {
+                q.castT = 0f;
+                q.charge = 0f;
+                q.fireCd = Math.max(q.fireCd, 0.30f);
+            }
+        }
+    }
+
+    /** 铺一块地面区域：kind 0 = 火（会合并），kind 1 = 减速酱 */
+    void addZone(float x, float y, float r, float life, int ownerId, int kind, float slow) {
+        F f = null;
+        if (kind == 0) {
+            for (F q : fires) {
+                if (q.kind == 0 && dist(q.x, q.y, x, y) < q.r * 0.6f) { f = q; break; }
+            }
+        }
+        if (f == null) {
+            if (fires.size() >= 10) fires.remove(0);
+            f = new F();
+            f.x = x;
+            f.y = y;
+            fires.add(f);
+        }
+        f.r = r;
+        f.maxLife = life;
+        f.life = life;
+        f.owner = ownerId;
+        f.kind = kind;
+        f.slow = slow;
+        f.tickAcc = 0f;
+        if (kind == 0) addEvent(EV_BURN, x, y, (int) r);
     }
 
     /** 蒜鸟的和平光环：打折的射速，敌人的冷却变长 */
