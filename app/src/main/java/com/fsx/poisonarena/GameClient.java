@@ -1,0 +1,231 @@
+package com.fsx.poisonarena;
+
+import android.util.Log;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
+
+/** 加入房间的客户端 + 局域网房间发现. */
+public class GameClient implements Session {
+    Socket s;
+    DataOutputStream out;
+    volatile boolean running;
+    volatile Snap snap;
+    volatile int myId = -1;
+    volatile List<String> lobby = new ArrayList<String>();
+    volatile boolean over;
+    volatile List<Result> results;
+    volatile String err;
+    boolean welcome;
+
+    public void connect(String ip, String name) throws IOException {
+        Socket sk = new Socket();
+        sk.setTcpNoDelay(true);
+        sk.connect(new InetSocketAddress(ip, Proto.PORT_TCP), 5000);
+        s = sk;
+        DataInputStream in = new DataInputStream(new BufferedInputStream(sk.getInputStream()));
+        out = new DataOutputStream(new BufferedOutputStream(sk.getOutputStream()));
+        running = true;
+        final String nm = name;
+        out.write(Proto.frame(Proto.HELLO, new Proto.Body() {
+            public void write(DataOutputStream d) throws IOException { d.writeUTF(nm); }
+        }));
+        out.flush();
+        Thread t = new Thread(new Runnable() {
+            public void run() { reader(in); }
+        }, "pa-cli");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    void reader(DataInputStream in) {
+        try {
+            while (running) {
+                DataInputStream f = Proto.readFrame(in);
+                int type = f.readUnsignedByte();
+                if (type == Proto.WELCOME) {
+                    myId = f.readUnsignedByte();
+                } else if (type == Proto.LOBBY) {
+                    int n = f.readUnsignedByte();
+                    List<String> l = new ArrayList<String>();
+                    for (int i = 0; i < n; i++) {
+                        f.readUnsignedByte();
+                        String nm = f.readUTF();
+                        f.readBoolean();
+                        l.add(nm);
+                    }
+                    lobby = l;
+                } else if (type == Proto.SNAP) {
+                    Snap ns = new Snap();
+                    GameServer.readSnap(f, ns);
+                    if (ns.state != World.OVER) over = false;
+                    snap = ns;
+                } else if (type == Proto.OVER) {
+                    results = GameServer.readResults(f);
+                    over = true;
+                } else if (type == Proto.DENY) {
+                    err = f.readUTF();
+                    running = false;
+                    close();
+                    return;
+                }
+            }
+        } catch (IOException e) {
+            if (running) err = "与房主断开连接";
+            Log.i("PA", "client read end: " + e);
+        } finally {
+            running = false;
+        }
+    }
+
+    public void sendInput(Input in) {
+        if (out == null || !running) return;
+        try {
+            byte[] b = Proto.frame(Proto.INPUT, new Proto.Body() {
+                public void write(DataOutputStream d) throws IOException {
+                    d.writeFloat(in.mx);
+                    d.writeFloat(in.my);
+                    d.writeFloat(in.ax);
+                    d.writeFloat(in.ay);
+                    d.writeBoolean(in.shield);
+                }
+            });
+            synchronized (this) {
+                out.write(b);
+                out.flush();
+            }
+        } catch (IOException e) {
+            running = false;
+            Log.i("PA", "client send failed: " + e);
+        }
+    }
+
+    public Snap snap() { return snap; }
+
+    public int myId() { return myId; }
+
+    public boolean isOver() { return over; }
+
+    public List<Result> results() { return results; }
+
+    public List<String> lobbyNames() { return lobby; }
+
+    public String error() { return err; }
+
+    public void close() {
+        running = false;
+        try { if (s != null) s.close(); } catch (IOException ignored) {}
+    }
+
+    // ---------- 局域网发现 ----------
+    public static class Room {
+        public String ip = "";
+        public String name = "";
+        public int players;
+        public int state;
+    }
+
+    public static List<Room> discover(int ms) {
+        List<Room> out = new ArrayList<Room>();
+        DatagramSocket ds = null;
+        try {
+            ds = new DatagramSocket();
+            ds.setBroadcast(true);
+            byte[] msg = "PA_DISCOVER".getBytes("UTF-8");
+            List<InetAddress> targets = new ArrayList<InetAddress>();
+            targets.add(InetAddress.getByName("255.255.255.255"));
+            for (InetAddress a : subnetBroadcasts()) targets.add(a);
+            for (InetAddress a : targets) {
+                try {
+                    ds.send(new DatagramPacket(msg, msg.length, a, Proto.PORT_UDP));
+                } catch (IOException ignored) {
+                }
+            }
+            ds.setSoTimeout(120);
+            byte[] buf = new byte[512];
+            long end = System.currentTimeMillis() + ms;
+            while (System.currentTimeMillis() < end) {
+                try {
+                    DatagramPacket p = new DatagramPacket(buf, buf.length);
+                    ds.receive(p);
+                    String m = new String(p.getData(), 0, p.getLength(), "UTF-8");
+                    if (!m.startsWith("PA_ROOM|")) continue;
+                    String[] parts = m.split("\\|");
+                    if (parts.length < 4) continue;
+                    Room r = new Room();
+                    r.ip = p.getAddress().getHostAddress();
+                    r.name = parts[1];
+                    try { r.players = Integer.parseInt(parts[2]); } catch (Exception ignored) {}
+                    try { r.state = Integer.parseInt(parts[3]); } catch (Exception ignored) {}
+                    boolean dup = false;
+                    for (Room x : out) if (x.ip.equals(r.ip)) dup = true;
+                    if (!dup) out.add(r);
+                } catch (IOException ignored) {
+                    // timeout slice, keep waiting
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (ds != null) ds.close();
+        }
+        Collections.sort(out, new java.util.Comparator<Room>() {
+            public int compare(Room a, Room b) { return a.ip.compareTo(b.ip); }
+        });
+        return out;
+    }
+
+    public static List<InetAddress> subnetBroadcasts() {
+        List<InetAddress> l = new ArrayList<InetAddress>();
+        try {
+            Enumeration<NetworkInterface> e = NetworkInterface.getNetworkInterfaces();
+            while (e.hasMoreElements()) {
+                NetworkInterface ni = e.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    InetAddress b = ia.getBroadcast();
+                    if (b != null) l.add(b);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return l;
+    }
+
+    public static String localIp() {
+        try {
+            Enumeration<NetworkInterface> e = NetworkInterface.getNetworkInterfaces();
+            String best = null;
+            while (e.hasMoreElements()) {
+                NetworkInterface ni = e.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                Enumeration<InetAddress> as = ni.getInetAddresses();
+                while (as.hasMoreElements()) {
+                    InetAddress a = as.nextElement();
+                    if (!(a instanceof java.net.Inet4Address)) continue;
+                    String ip = a.getHostAddress();
+                    if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
+                        if (ni.getName().startsWith("wlan")) return ip;
+                        if (best == null) best = ip;
+                    }
+                }
+            }
+            return best == null ? "未知" : best;
+        } catch (Exception e) {
+            return "未知";
+        }
+    }
+}
