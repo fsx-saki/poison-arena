@@ -69,10 +69,10 @@ ol,ul{margin:0;padding:0;list-style:none}
 .art-card{position:absolute;padding:14px 18px;border-radius:14px;border:1px solid var(--line-strong);background:rgba(18,25,34,.86);backdrop-filter:blur(8px);display:flex;flex-direction:column;gap:2px;box-shadow:0 18px 40px rgba(0,0,0,.4)}
 .art-card span{font-weight:600;font-size:15px}
 .art-card i{font-style:normal;font-size:12px;color:var(--muted)}
-.c1{left:26px;top:74px;transform:rotate(-4deg)}
-.c2{right:34px;top:140px;transform:rotate(3.5deg)}
-.c3{left:70px;bottom:86px;transform:rotate(2deg)}
-.c4{right:52px;bottom:120px;transform:rotate(-2.5deg)}
+.c1{left:30px;top:62px;transform:rotate(-4deg)}
+.c2{right:36px;top:92px;transform:rotate(3.5deg)}
+.c3{left:66px;bottom:92px;transform:rotate(2deg)}
+.c4{right:56px;top:214px;transform:rotate(-2.5deg)}
 .art-foot{position:absolute;left:26px;right:26px;bottom:22px;font-size:12px;color:var(--dim);letter-spacing:.04em}
 
 /* ---------- section ---------- */

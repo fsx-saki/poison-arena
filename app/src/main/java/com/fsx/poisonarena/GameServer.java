@@ -252,6 +252,13 @@ public class GameServer implements Session {
         }
     }
 
+    /** 房间里还连着几个真人 */
+    int humans() {
+        int n = 0;
+        for (World.P p : world.players) if (!p.bot && !p.dummy) n++;
+        return n;
+    }
+
     boolean anyHumanReady() {
         synchronized (world) {
             for (World.P p : world.players) {
@@ -456,7 +463,14 @@ public class GameServer implements Session {
                         host.inAge = 0f;   // 本机输入每帧都是新的，不该被断线保护清掉
                     }
                     world.update(STEP);
-                    if (world.state == World.LOBBY && world.allReady()
+                    // 无头房：真人在选人/倒计时阶段全走光了，别把人走出来的局硬开下去，
+                    // 直接回大厅等人（否则 arena2 会先被机器人占着打一整局）
+                    if (headless && !autoStart && humans() == 0
+                            && (world.state == World.SELECT || world.state == World.COUNTDOWN_S
+                                || world.state == World.PLAYING)) {
+                        world.backToLobby();
+                        needLobby = true;
+                    } else if (world.state == World.LOBBY && world.allReady()
                             && (autoStart || anyHumanReady())) {
                         world.enterSelect();
                         needLobby = true;
