@@ -36,7 +36,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.0.0";
+    public static final String VERSION = "v2.0.1";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -276,6 +276,20 @@ public class MainActivity extends Activity {
         loadRooms();
     }
 
+    /** 一句话说清连不上的原因（给用户看，也方便反馈） */
+    static String briefError(Object e) {
+        if (e == null) return "";
+        String s = e instanceof Throwable ? ((Throwable) e).toString() : String.valueOf(e);
+        if (s == null) return "";
+        if (s.contains("CLEARTEXT")) return "系统拦截了明文 HTTP（网络策略）";
+        if (s.contains("ENETUNREACH") || s.contains("Network is unreachable")) return "手机没有可用网络";
+        if (s.contains("timed out") || s.contains("Timeout") || s.contains("SocketTimeout")) return "连接超时，服务器或网络较慢";
+        if (s.contains("ECONNREFUSED") || s.contains("Connection refused")) return "服务器没开这个端口";
+        if (s.contains("Unable to resolve host") || s.contains("UnknownHost")) return "域名解析失败";
+        if (s.length() > 90) s = s.substring(0, 90) + "…";
+        return s;
+    }
+
     /** 拉一次服务器房间列表并重画首页卡片 */
     void loadRooms() {
         final LinearLayout box = onlineRooms;
@@ -301,9 +315,13 @@ public class MainActivity extends Activity {
                         box.removeAllViews();
                         if (fr == null) {
                             status.setText("连不上服务器");
-                            TextView t = Ui.text(MainActivity.this,
-                                    "服务器暂时不可达，局域网模式不受影响", 12, 0xFF9AA4B2, false);
-                            box.addView(t);
+                            box.addView(Ui.text(MainActivity.this,
+                                    "服务器暂时不可达，局域网模式不受影响", 12, 0xFF9AA4B2, false));
+                            box.addView(Ui.text(MainActivity.this, briefError(fe), 10, 0xFF6B7684, false));
+                            roomPoll = new Runnable() {
+                                public void run() { if (menuAlive) loadRooms(); }
+                            };
+                            ui.postDelayed(roomPoll, 6000);
                             return;
                         }
                         int people = 0;
@@ -379,10 +397,12 @@ public class MainActivity extends Activity {
                     String name = URLEncoder.encode(myName, "UTF-8");
                     c.connectWs(ArenaApi.HOST, ArenaApi.PORT,
                             "/arena/ws?room=" + room.id + "&mode=play&name=" + name, myName);
-                } catch (Exception e) {
+                } catch (final Exception e) {
                     client = null;
                     ui.post(new Runnable() {
-                        public void run() { toast("进不去：" + room.name + "，稍后再试"); }
+                        public void run() {
+                            toast("进不去：" + room.name + "\n" + briefError(e));
+                        }
                     });
                     return;
                 }

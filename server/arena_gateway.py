@@ -22,6 +22,7 @@ import socket
 import struct
 import sys
 import time
+from urllib.parse import unquote
 
 ROOMS_DIR = os.environ.get("ARENA_ROOMS", "/var/lib/arena/rooms")
 GAME_HOST = os.environ.get("ARENA_GAME_HOST", "127.0.0.1")
@@ -134,6 +135,37 @@ async def ws_read(reader):
     return opcode, bytes(payload)
 
 
+# ---------------- 工具 ----------------
+def java_utf8(s, max_chars=12):
+    """
+    按 Java DataOutputStream.writeUTF 的「modified UTF-8」编码，并且按字符截断。
+
+    为什么不用 s.encode("utf-8")[:30]：按字节切会把汉字/emoji 切成半个字符，
+    服务端 readUTF 直接抛异常 → 连接立刻被关掉（表现就是"连不上服务器"）。
+    另外 Java 的 writeUTF 不认 4 字节 UTF-8（emoji），这里也一并剔掉。
+    """
+    out = bytearray()
+    n = 0
+    for ch in s:
+        o = ord(ch)
+        if o < 0x20 or o >= 0x10000 or 0xD800 <= o <= 0xDFFF:
+            continue                      # 控制符 / emoji / 半个代理对，跳过
+        if o == 0:
+            out += b"\xc0\x80"
+        elif o < 0x80:
+            out.append(o)
+        elif o < 0x800:
+            out += bytes([0xC0 | (o >> 6), 0x80 | (o & 0x3F)])
+        else:
+            out += bytes([0xE0 | (o >> 12), 0x80 | ((o >> 6) & 0x3F), 0x80 | (o & 0x3F)])
+        n += 1
+        if n >= max_chars:
+            break
+    if not out:
+        out += "玩家".encode("utf-8")
+    return bytes(out)
+
+
 # ---------------- 桥接 ----------------
 async def bridge_player(reader, writer, room, name):
     try:
@@ -145,7 +177,7 @@ async def bridge_player(reader, writer, room, name):
         await ws_send(writer, "房间连不上", text=True)
         return
 
-    nm = name.encode("utf-8")[:30]
+    nm = java_utf8(name, 12)
     body = bytes([1]) + struct.pack(">H", len(nm)) + nm      # Proto.HELLO
     gw.write(struct.pack(">I", len(body)) + body)
     await gw.drain()
@@ -302,7 +334,7 @@ async def handle_client(reader, writer):
         for kv in query.split("&"):
             if "=" in kv:
                 k, v = kv.split("=", 1)
-                params[k] = v
+                params[k] = unquote(v)
 
         if path in ("/arena/ws", "/arena/ws/"):
             rid = params.get("room", "")

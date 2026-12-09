@@ -135,9 +135,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     int movePtr = -1, aimPtr = -1, shieldPtr = -1;
     int skillPtr = -1, sumPtr = -1;       // 按住技能键拖方向
     float skDragX, skDragY, sumDragX, sumDragY;
-    boolean castDirValid;                  // 这次松手带方向
-    float castDirX, castDirY;
-    boolean skillTap, sumTap;
+    // 松手事件不能"这一帧没赶上 33ms 发包就丢掉"：先挂着，真正发出去才清
+    boolean pendSkill, pendSum;
+    boolean pendDirValid;
+    float pendDirX, pendDirY;
+    float skillDenyT, sumDenyT;            // 冷却中点了技能键的提示
 
     /** 自己当前角色（没有快照时按步枪算） */
     int myWeapon() {
@@ -145,6 +147,16 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         if (mi < 0) return World.W_RIFLE;
         return Math.abs(cur.weapon[mi]) % World.WEAPONS.length;
     }
+    float mySkillCd() {
+        int mi = cur == null || myId < 0 ? -1 : cur.indexOf(myId);
+        return mi >= 0 ? Math.max(0f, cur.skillCd[mi]) : 0f;
+    }
+
+    float mySumCd() {
+        int mi = cur == null || myId < 0 ? -1 : cur.indexOf(myId);
+        return mi >= 0 ? Math.max(0f, cur.sumCd[mi]) : 0f;
+    }
+
     float mvAnchorX, mvAnchorY, aimAnchorX, aimAnchorY;
     float mvKnobX, mvKnobY, aimKnobX, aimKnobY;
     float knobR;
@@ -349,6 +361,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         long now = SystemClock.uptimeMillis();
         skillFlashT = Math.max(0f, skillFlashT - 0.033f);
         sumFlashT = Math.max(0f, sumFlashT - 0.033f);
+        skillDenyT = Math.max(0f, skillDenyT - 0.033f);
+        sumDenyT = Math.max(0f, sumDenyT - 0.033f);
         skillReadyT = Math.max(0f, skillReadyT - 0.033f);
         sumReadyT = Math.max(0f, sumReadyT - 0.033f);
         killT = Math.max(0f, killT - 0.033f);
@@ -365,21 +379,18 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             ax = lastAimX;
             ay = lastAimY;
         }
-        boolean dirCast = (skillTap || sumTap) && castDirValid;
+        boolean dirCast = (pendSkill || pendSum) && pendDirValid;
         if (dirCast) {
-            ax = castDirX;
-            ay = castDirY;
+            ax = pendDirX;
+            ay = pendDirY;
         }
         in.ax = ax;
         in.ay = ay;
         in.aimSnap = dirCast || aimPtr >= 0;
-        castDirValid = false;
         boolean sh = false;
         in.shield = false;
-        in.summoner = sumTap ? 1 : 0;
-        in.skill = skillTap ? 1 : 0;
-        sumTap = false;
-        skillTap = false;
+        in.summoner = pendSum ? 1 : 0;
+        in.skill = pendSkill ? 1 : 0;
         int myW = myWeapon();
         boolean holdToCast = myW == World.W_FROG;      // 奶蛙：按住蓄力
         in.fire = !sh && ((weaponAuto() && aimPtr >= 0)
@@ -414,6 +425,9 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         if (now - lastInput > 33) {
             lastInput = now;
             session.sendInput(in);
+            // 只有真的发出去才清事件：否则快速松手会被 33ms 节流吞掉（技能按了没反应）
+            pendSkill = pendSum = false;
+            pendDirValid = false;
         }
     }
 
@@ -675,12 +689,18 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     /** 技能键松手：拖动超过阈值就按拖的方向放，否则按当前朝向 */
     void castFromDrag(float dx, float dy, boolean isSkill) {
         float len = (float) Math.sqrt(dx * dx + dy * dy);
-        if (len > 14 * dp) {
-            castDirX = dx / len;
-            castDirY = dy / len;
-            castDirValid = true;
+        if (len > 10 * dp) {
+            pendDirX = dx / len;
+            pendDirY = dy / len;
+            pendDirValid = true;
         }
-        if (isSkill) skillTap = true; else sumTap = true;
+        if (isSkill) {
+            pendSkill = true;
+            if (mySkillCd() > 0.12f) skillDenyT = 0.55f;
+        } else {
+            pendSum = true;
+            if (mySumCd() > 0.12f) sumDenyT = 0.55f;
+        }
     }
 
     @Override
@@ -2512,6 +2532,22 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             paint.setColor(((int) (200 * sumReadyT) << 24) | 0x8FE8FF);
             c.drawCircle(shieldBtnX(), shieldBtnY(), shieldBtnR() * (1.1f + 0.25f * (1f - sumReadyT)), paint);
         }
+        if (skillDenyT > 0f) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3f);
+            paint.setColor(((int) (220 * skillDenyT) << 24) | 0xFF5252);
+            c.drawCircle(skillBtnX(), skillBtnY(), skillBtnR() * 1.08f, paint);
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(11 * dp);
+            text.setColor(((int) (230 * skillDenyT) << 24) | 0xFF8A8A);
+            c.drawText("冷却中", skillBtnX(), skillBtnY() - skillBtnR() - 8 * dp, text);
+        }
+        if (sumDenyT > 0f) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3f);
+            paint.setColor(((int) (220 * sumDenyT) << 24) | 0xFF5252);
+            c.drawCircle(shieldBtnX(), shieldBtnY(), shieldBtnR() * 1.08f, paint);
+        }
 
         // 普攻按钮（固定右下角，按住可拖方向）
         float ax0 = atkBtnX(), ay0 = atkBtnY(), ar0 = atkBtnR();
@@ -2572,20 +2608,29 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         c.drawCircle(x, y, r, paint);
 
         if (max > 0f && cd > 0.01f) {
-            // 冷却扇形
+            // 冷却：压暗扇形 + 外圈剩余弧 + 圈内秒数，一眼看得见还差多久
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0x99000000);
             android.graphics.RectF rr = new android.graphics.RectF(x - r, y - r, x + r, y + r);
             c.drawArc(rr, -90f, 360f * (cd / max), true, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3.5f * dp);
+            paint.setColor((color & 0xFFFFFF) | 0xAA000000);
+            c.drawArc(rr, -90f, 360f * (1f - cd / max), false, paint);
+            rr.inset(2 * dp, 2 * dp);
+            paint.setStrokeWidth(2f * dp);
+            paint.setColor(0x33FFFFFF);
+            c.drawArc(rr, -90f, 360f * (1f - cd / max), false, paint);
         }
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(19 * dp);
-        text.setColor(ready ? 0xFFFFFFFF : 0xFF7E8A96);
-        c.drawText(name, x, y + 7 * dp, text);
+        text.setTextSize(ready ? 19 * dp : 16 * dp);
+        text.setColor(ready ? 0xFFFFFFFF : 0xFF9AA6B4);
+        c.drawText(name, x, y + (ready ? 7 * dp : 1 * dp), text);
         if (!ready) {
-            text.setTextSize(12 * dp);
-            text.setColor(0xFFB9C7D6);
-            c.drawText(String.valueOf((int) Math.ceil(cd)), x, y + r + 14 * dp, text);
+            text.setTextSize(17 * dp);
+            text.setColor(0xFFFFFFFF);
+            c.drawText(String.valueOf((int) Math.ceil(cd)), x, y + 22 * dp, text);
         }
     }
 

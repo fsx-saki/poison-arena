@@ -165,6 +165,8 @@
 | `arena2` 据点争夺·随时进 | 据点 | 4 个机器人待机，真人点准备才开 |
 
 - 传输层：手机 → nginx(:80) → 网关(`127.0.0.1:18090`) → 房间进程。手机上跑的是 **WebSocket**（`/arena/ws?room=&mode=play&name=`），上面仍然是原来那套长度前缀帧，所以 `GameClient` 只多了一个 `connectWs()`，上层代码一行没改
+- 服务端是 IP + 端口，没有 HTTPS，所以 `AndroidManifest.xml` 里必须开 `android:usesCleartextTraffic="true"`；不开的话 Android 9+ 会把房间列表的 HTTP 请求直接拦掉（局域网 raw socket 不受影响，容易误判成服务器挂了）
+- 昵称在网关里按**字符**截断并转成 Java 的 modified UTF-8：按字节切或带 emoji 会让服务端 `readUTF` 抛异常，表现就是一连就断
 - 服务端权威逻辑复用同一份 `World` + `GameServer`，只是以**无头模式**跑（`headless=true`：不加本机玩家、不建 UDP 发现、不渲染）。观战由 Java 侧直接吐 JSON（10 Hz，换图时才带 base64 地图）
 - **一房间一进程**：`MapData.tile` 是静态全局，两个房间塞进同一个 JVM 会互相踩地图，所以 `arena1`/`arena2` 各一个 systemd 服务（每个约 75 MB RSS）
 - 房间正在对局时连接会被 `DENY`（「房间已经开打，等这局结束再进」），客户端提示后回首页刷新列表；不做排队
