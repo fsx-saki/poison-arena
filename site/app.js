@@ -87,7 +87,10 @@
       return;
     }
     if (!selected || !rooms.some((r) => r.id === selected)) {
-      const live = rooms.find((r) => r.state === 3) || rooms[0];
+      // 支持 /arena/#room=arena2 这种直接指定房间的链接（方便分享某个房间）
+      const want = new URLSearchParams(location.hash.replace(/^#/, '')).get('room');
+      const live = rooms.find((r) => r.id === want)
+        || rooms.find((r) => r.state === 3) || rooms[0];
       select(live.id);
     } else {
       const r = rooms.find((x) => x.id === selected);
@@ -138,6 +141,9 @@
   function select(id) {
     if (selected === id && ws && ws.readyState <= 1) return;
     selected = id;
+    if (history.replaceState && location.hash !== '#room=' + id) {
+      history.replaceState(null, '', '#room=' + id);
+    }
     const r = rooms.find((x) => x.id === id);
     if (r) renderMeta(r);
     renderTabs();
