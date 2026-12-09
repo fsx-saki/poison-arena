@@ -9,12 +9,13 @@
   'use strict';
 
   const T = {
-    HELLO: 1, INPUT: 2, CLASS: 3, READY: 4,
+    HELLO: 1, INPUT: 2, CLASS: 3, READY: 4, UNSTUCK: 5,
     WELCOME: 10, LOBBY: 11, SNAP: 12, OVER: 13, DENY: 14,
   };
   const ST = ['大厅', '选人', '倒计时', '对局中', '结算'];
   const MODE = ['毒圈乱斗', '无限复活', '训练营', '据点争夺'];
-  const WORLD = 48 * 64, HALF = WORLD / 2, TILE = 64;
+  const TILE = 64, MAPN = 96;
+  const WORLD = MAPN * TILE, HALF = WORLD / 2;
 
   const WEAPONS = [
     ['步枪手', '连射'], ['狙击手', '一枪穿两人'], ['霰弹手', '贴脸六连'],
@@ -27,6 +28,22 @@
   const PALETTE = ['#4FC3F7', '#FF7043', '#66BB6A', '#FFD54F',
     '#BA68C8', '#4DD0E1', '#F06292', '#A1887F'];
   const TILE_COL = { 1: '#1B3323', 2: '#153546', 3: '#2E3A3E' };
+  // 梗角色贴图（和 App 的 drawable-nodpi 同一份）
+  const MEME_FILE = {
+    5: 'meme_naiwa', 7: 'meme_jiangbanya', 8: 'meme_suanniao', 9: 'meme_dagou',
+    10: 'meme_hajimi', 11: 'meme_dingdongji', 12: 'meme_kunkun',
+    13: 'meme_gugugaga', 14: 'meme_dafeiyu',
+  };
+  // 快照事件 → 程序化特效（命中、格挡、死亡、爆炸、治疗）
+  const FX_KIND = { 1: 1, 2: 1, 3: 1, 5: 1, 9: 1 };
+  const IMG = {};
+  function preload() {
+    Object.values(MEME_FILE).forEach((n) => {
+      const im = new Image();
+      im.src = 'assets/' + n + '.png';
+      IMG[n] = im;
+    });
+  }
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('game');
@@ -40,9 +57,20 @@
     snap: null, rooms: [],
     lastSnapAt: 0, overRows: null,
     mapCanvas: null, mapVer: -1,
+    fx: [], lastDraw: 0,
+    snaps: [], pred: null, tiles: null,
+    cam: { x: 0, y: 0, on: false },
+    lastAx: 0, lastAy: 0, fireNow: false,
   };
 
-  const inState = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, skill: 0, sum: 0, manualAimAt: 0 };
+  const inState = {
+    mx: 0, my: 0, ax: 0, ay: 0,
+    fireHold: false, firePulse: 0,
+    skill: 0, sum: 0, manualAimAt: 0,
+    castSkill: null, castSum: null,
+  };
+  const AUTO = new Set([0, 10, 11]);   // 按住连射的角色（和 World.Weapon.auto 一致）
+  const WEAPON_FROG = 5;
   const keys = new Set();
 
   /* ---------------- 二进制读写 ---------------- */
@@ -78,14 +106,14 @@
     return out;
   }
 
-  function inputPayload() {
+  function inputPayload(fire) {
     const b = new Uint8Array(21);
     const v = new DataView(b.buffer);
     v.setFloat32(0, inState.mx);
     v.setFloat32(4, inState.my);
     v.setFloat32(8, inState.ax);
     v.setFloat32(12, inState.ay);
-    b[16] = inState.fire ? 1 : 0;
+    b[16] = fire ? 1 : 0;
     b[17] = 0;                    // 举盾（旧字段）
     b[18] = inState.sum ? 1 : 0;
     b[19] = inState.skill ? 1 : 0;
@@ -187,6 +215,11 @@
       renderLobby(players);
     } else if (type === T.SNAP) {
       G.snap = readSnap(r);
+      if (G.snap.hasMap) G.tiles = G.snap.tiles;
+      spawnEvents(G.snap);
+      G.snaps.push({ at: performance.now(), s: G.snap });
+      while (G.snaps.length > 6) G.snaps.shift();
+      reconcile();
       G.mode = G.snap.mode;
       G.state = G.snap.state;
       G.lastSnapAt = performance.now();
@@ -264,7 +297,75 @@
     } catch (e) {
       s.mode = 0; s.scoreA = s.scoreB = 0; s.zoneX = s.zoneY = 0; s.zoneR = 0; s.cap = [];
     }
+    // cap[] 按玩家在快照里的顺序排，不是按 id，先对齐到每个人身上
+    s.p.forEach((p, i) => { p.cap = s.cap[i] || 0; });
     return s;
+  }
+
+  /* ---------------- 特效 ---------------- */
+  const FX_LIFE = { 1: 0.26, 2: 0.32, 3: 0.6, 5: 0.5, 9: 0.5 };
+  const FX_SIZE = { 1: 40, 2: 56, 3: 70, 5: 190, 9: 46 };
+
+  function spawnEvents(s) {
+    if (!G.fx) G.fx = [];
+    (s.events || []).forEach((e) => {
+      if (!FX_KIND[e.k]) return;
+      G.fx.push({ k: e.k, x: e.x, y: e.y, t: 0,
+        life: FX_LIFE[e.k] || 0.4, size: FX_SIZE[e.k] || 50 });
+      if (G.fx.length > 60) G.fx.shift();
+    });
+  }
+
+  function drawFx(dt) {
+    for (let i = G.fx.length - 1; i >= 0; i--) {
+      const f = G.fx[i];
+      f.t += dt;
+      if (f.t >= f.life) { G.fx.splice(i, 1); continue; }
+      const k = f.t / f.life;
+      ctx.globalAlpha = 1 - k;
+      if (f.k === 5) {                         // 爆炸：一圈快速扩散的火环
+        const r = f.size * (0.35 + 0.75 * k);
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,150,60,.35)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,210,120,.85)';
+        ctx.lineWidth = 8 * (1 - k) + 2;
+        ctx.stroke();
+      } else if (f.k === 1) {                  // 命中：放射小火花
+        for (let j = 0; j < 5; j++) {
+          const a = j * 1.256 + f.x * 0.01;
+          const d = f.size * (0.25 + k);
+          ctx.beginPath();
+          ctx.moveTo(f.x + Math.cos(a) * d * 0.4, f.y + Math.sin(a) * d * 0.4);
+          ctx.lineTo(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d);
+          ctx.strokeStyle = 'rgba(255,224,150,.9)';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
+      } else if (f.k === 2) {                  // 格挡：一圈白弧
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.size * (0.5 + 0.5 * k), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(220,240,255,.85)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      } else if (f.k === 3) {                  // 死亡：灰色扩散环
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.size * (0.3 + 0.7 * k), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(180,190,200,.6)';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+      } else if (f.k === 9) {                  // 治疗：绿色十字
+        const d = f.size * (0.4 + 0.4 * k);
+        ctx.strokeStyle = 'rgba(120,230,150,.9)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(f.x - d, f.y); ctx.lineTo(f.x + d, f.y);
+        ctx.moveTo(f.x, f.y - d); ctx.lineTo(f.x, f.y + d);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   /* ---------------- 界面切换 ---------------- */
@@ -464,57 +565,109 @@
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
   }
 
-  // 画布上拖动 = 手动瞄准（拖动期间持续开火）
+  // 右半屏 = 瞄准摇杆（和 App 一致：按住瞄准，自动武器持续开火，松手单发）
   let aimId = null;
+  let aimOrigin = null;
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.clientX < canvas.clientWidth * 0.35) return;   // 左侧留给摇杆
+    if (e.clientX - canvas.getBoundingClientRect().left < canvas.clientWidth * 0.42) return;
     aimId = e.pointerId;
+    aimOrigin = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
-    updateAimFromPoint(e.clientX, e.clientY);
-    inState.fire = true;
+    inState.manualAimAt = performance.now();
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== aimId) return;
-    updateAimFromPoint(e.clientX, e.clientY);
+    if (e.pointerId !== aimId || !aimOrigin) return;
+    const dx = e.clientX - aimOrigin.x, dy = e.clientY - aimOrigin.y;
+    if (Math.hypot(dx, dy) < 7) return;
+    const [ax, ay] = norm(dx, dy);
+    inState.ax = ax; inState.ay = ay;
+    inState.manualAimAt = performance.now();
   });
   const endAim = (e) => {
     if (e.pointerId !== aimId) return;
     aimId = null;
-    inState.fire = false;
+    aimOrigin = null;
+    const w = myKind();
+    if (w !== WEAPON_FROG && !AUTO.has(w)) inState.firePulse = performance.now() + 200;
   };
   canvas.addEventListener('pointerup', endAim);
   canvas.addEventListener('pointercancel', endAim);
 
-  function updateAimFromPoint(cx, cy) {
-    const me = myPlayer();
-    if (!me) return;
-    const cam = camera();
-    const rect = canvas.getBoundingClientRect();
-    const wx = cam.x + (cx - rect.left - rect.width / 2) / cam.zoom;
-    const wy = cam.y + (cy - rect.top - rect.height / 2) / cam.zoom;
-    const [ax, ay] = norm(wx - me.x, wy - me.y);
-    inState.ax = ax; inState.ay = ay;
-    inState.manualAimAt = performance.now();
-  }
+  // 脱困：卡进墙里时让服务端把自己挪到最近的空地；顺便把本地预测丢掉重对
+  const unstuckBtn = $('btnUnstuck');
+  let unstuckAt = 0;
+  const UNSTUCK_CD = 3000;
+  unstuckBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!G.ws || G.state !== 3) return;
+    const now = performance.now();
+    if (now - unstuckAt < UNSTUCK_CD) return;
+    unstuckAt = now;
+    G.pred = null;                 // 预测卡住也一起救
+    G.cam.on = false;
+    G.ws.send(frame(T.UNSTUCK, new Uint8Array(0)));
+    unstuckBtn.textContent = '脱困中';
+    setTimeout(() => { unstuckBtn.textContent = '脱困'; }, 700);
+  });
 
   const fireBtn = $('btnFire');
-  fireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); inState.fire = true; });
-  const fireUp = () => { inState.fire = false; };
+  fireBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    inState.fireHold = true;
+    inState.manualAimAt = 0;          // 开火键走自动瞄准
+  });
+  const fireUp = () => { inState.fireHold = false; };
   fireBtn.addEventListener('pointerup', fireUp);
   fireBtn.addEventListener('pointercancel', fireUp);
   fireBtn.addEventListener('pointerleave', fireUp);
 
-  $('btnSkill').addEventListener('click', () => { inState.skill = 1; });
-  $('btnSum').addEventListener('click', () => { inState.sum = 1; });
+  function bindCast(btn, which) {
+    let id = null, ox = 0, oy = 0, dir = null;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      id = e.pointerId;
+      ox = e.clientX; oy = e.clientY;
+      dir = null;
+      btn.setPointerCapture(e.pointerId);
+    });
+    btn.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - ox, dy = e.clientY - oy;
+      if (Math.hypot(dx, dy) > 12) {
+        const [ax, ay] = norm(dx, dy);
+        dir = [ax, ay];
+        inState.ax = ax; inState.ay = ay;
+        inState.manualAimAt = performance.now();
+      }
+    });
+    const done = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (which === 'skill') inState.castSkill = dir ? { ax: dir[0], ay: dir[1] } : { auto: true };
+      else inState.castSum = dir ? { ax: dir[0], ay: dir[1] } : { auto: true };
+      dir = null;
+    };
+    btn.addEventListener('pointerup', done);
+    btn.addEventListener('pointercancel', done);
+    btn.addEventListener('click', (e) => {
+      if (id === null && e.detail === 0) {   // 键盘/无障碍触发
+        if (which === 'skill') inState.castSkill = { auto: true };
+        else inState.castSum = { auto: true };
+      }
+    });
+  }
+  bindCast($('btnSkill'), 'skill');
+  bindCast($('btnSum'), 'sum');
 
   addEventListener('keydown', (e) => {
     keys.add(e.key.toLowerCase());
     if (e.key === ' ') e.preventDefault();
-    if (e.key.toLowerCase() === 'j') inState.skill = 1;
-    if (e.key.toLowerCase() === 'k') inState.sum = 1;
+    const k = e.key.toLowerCase();
+    if (k === 'j') inState.castSkill = { auto: true };
+    if (k === 'k') inState.castSum = { auto: true };
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  addEventListener('blur', () => { keys.clear(); inState.fire = false; });
+  addEventListener('blur', () => { keys.clear(); inState.fireHold = false; });
 
   function keyboardMove() {
     let x = 0, y = 0;
@@ -534,31 +687,32 @@
     mouseAim = { x: e.clientX, y: e.clientY, on: true };
   });
   canvas.addEventListener('mousedown', (e) => {
-    if (e.button === 0) inState.fire = true;
+    if (e.button === 0) inState.fireHold = true;
   });
-  addEventListener('mouseup', () => { if (!aimId) inState.fire = false; });
+  addEventListener('mouseup', () => { if (!aimId) inState.fireHold = false; });
 
   /* ---------------- 发送 ---------------- */
   setInterval(() => {
     if (!G.ws || !G.joined) return;
-    if (G.state === 2 || G.state === 3 || G.state === 1) {
-      sendInput();
-    }
+    if (G.state === 2 || G.state === 3 || G.state === 1) sendInput();
     inState.skill = 0;
     inState.sum = 0;
   }, 33);
 
   function sendInput() {
     const me = myPlayer();
-    if (me) {
-      if (G.state === 3 && inState.manualAimAt + 1200 < performance.now()) {
-        const t = nearestEnemy(me);
-        if (t) {
-          const [ax, ay] = norm(t.x - me.x, t.y - me.y);
-          inState.ax = ax; inState.ay = ay;
-        }
-      }
-      if (mouseAim.on && !aimId) {
+    let fire = inState.fireHold || performance.now() < inState.firePulse;
+    const w = myKind();
+    if (aimId != null && (AUTO.has(w) || w === WEAPON_FROG)) fire = true;
+
+    if (me && G.state === 3) {
+      // 技能拖动指向优先，其次手动瞄准，最后自动瞄最近的可见敌人
+      let dir = null;
+      if (inState.castSkill && inState.castSkill.ax != null) dir = inState.castSkill;
+      else if (inState.castSum && inState.castSum.ax != null) dir = inState.castSum;
+      if (dir) {
+        inState.ax = dir.ax; inState.ay = dir.ay;
+      } else if (aimId == null && mouseAim.on) {
         const cam = camera();
         const rect = canvas.getBoundingClientRect();
         const wx = cam.x + (mouseAim.x - rect.left - rect.width / 2) / cam.zoom;
@@ -568,9 +722,119 @@
           inState.ax = ax; inState.ay = ay;
           inState.manualAimAt = performance.now();
         }
+      } else if (aimId == null && inState.manualAimAt + 900 < performance.now()) {
+        const t = nearestEnemy(me);
+        if (t) {
+          const [ax, ay] = norm(t.x - me.x, t.y - me.y);
+          inState.ax = ax; inState.ay = ay;
+        }
       }
     }
-    G.ws.send(frame(T.INPUT, inputPayload()));
+
+    const cast = inState.castSkill || inState.castSum;
+    if (cast) {
+      const t = myPlayer();
+      if (t && cast.ax != null) { inState.ax = cast.ax; inState.ay = cast.ay; }
+      else if (t) {
+        const en = nearestEnemy(t);
+        if (en) {
+          const [ax, ay] = norm(en.x - t.x, en.y - t.y);
+          inState.ax = ax; inState.ay = ay;
+        }
+      }
+      if (inState.castSkill) inState.skill = 1;
+      if (inState.castSum) inState.sum = 1;
+    }
+
+    // 记录这一帧真正发出去的方向，供本地预测转向
+    G.lastAx = inState.ax;
+    G.lastAy = inState.ay;
+    G.fireNow = fire;
+    G.ws.send(frame(T.INPUT, inputPayload(fire)));
+    inState.castSkill = null;
+    inState.castSum = null;
+    inState.firePulse = 0;
+  }
+
+  function myKind() {
+    const p = myPlayer();
+    return p ? Math.abs(p.w) % 15 : 0;
+  }
+
+  /* ---------------- 预测与插值 ---------------- */
+  function clampWorld(v) {
+    return Math.max(-HALF + 26, Math.min(HALF - 26, v));
+  }
+
+  function tileAt(x, y) {
+    if (!G.tiles) return 0;
+    const tx = Math.floor((x + HALF) / TILE);
+    const ty = Math.floor((y + HALF) / TILE);
+    if (tx < 0 || ty < 0 || tx >= MAPN || ty >= MAPN) return 3;
+    return G.tiles[ty * MAPN + tx];
+  }
+
+  function solidAt(x, y) { return tileAt(x, y) === 3; }
+
+  function reconcile() {
+    const s = G.snap;
+    if (!s) return;
+    const p = s.p.find((q) => q.i === G.myId);
+    if (!p || !p.a) { G.pred = null; return; }
+    if (!G.pred) { G.pred = { x: p.x, y: p.y, f: p.f }; return; }
+    const e = Math.hypot(G.pred.x - p.x, G.pred.y - p.y);
+    if (e > 280) { G.pred.x = p.x; G.pred.y = p.y; G.pred.f = p.f; return; }
+    G.pred.x += (p.x - G.pred.x) * 0.16;
+    G.pred.y += (p.y - G.pred.y) * 0.16;
+  }
+
+  function stepPrediction(dt) {
+    const s = G.snap;
+    if (!s || s.state !== 3) return;
+    const p = s.p.find((q) => q.i === G.myId);
+    if (!p || !p.a) { G.pred = null; return; }
+    if (!G.pred) G.pred = { x: p.x, y: p.y, f: p.f };
+    let mx = inState.mx, my = inState.my;
+    const l = Math.hypot(mx, my);
+    if (l > 1) { mx /= l; my /= l; }
+    if (l > 0.08) {
+      let sp = 250;
+      if (tileAt(G.pred.x, G.pred.y) === 2) sp *= 0.62;
+      const nx = clampWorld(G.pred.x + mx * sp * dt);
+      const ny = clampWorld(G.pred.y + my * sp * dt);
+      if (!solidAt(nx, G.pred.y)) G.pred.x = nx;
+      if (!solidAt(G.pred.x, ny)) G.pred.y = ny;
+    }
+    if (Math.hypot(inState.ax, inState.ay) > 0.18) {
+      G.pred.f = Math.atan2(inState.ay, inState.ax);
+    } else if (l > 0.08) {
+      G.pred.f = Math.atan2(my, mx);
+    }
+  }
+
+  /** 取渲染时刻（now-90ms）的快照对，用来插值别人 */
+  function interpPair() {
+    const buf = G.snaps;
+    if (!buf.length) return null;
+    const target = performance.now() - 90;
+    let a = buf[0], b = buf[buf.length - 1];
+    for (let i = buf.length - 1; i >= 0; i--) {
+      if (buf[i].at <= target) {
+        a = buf[i];
+        b = buf[i + 1] || buf[i];
+        break;
+      }
+    }
+    const span = Math.max(1, b.at - a.at);
+    const k = Math.max(0, Math.min(1, (target - a.at) / span));
+    return { a: a.s, b: b.s, k };
+  }
+
+  function lerpAngle(x, y, k) {
+    let d = y - x;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return x + d * k;
   }
 
   function myPlayer() {
@@ -604,14 +868,19 @@
 
   function camera() {
     const { w, h } = fit();
-    const me = myPlayer();
+    const me = G.pred || myPlayer();
     const s = G.snap;
-    let x = me ? me.x : (s ? s.zoneX || 0 : 0);
-    let y = me ? me.y : (s ? s.zoneY || 0 : 0);
+    let tx = me ? me.x : (s ? s.zoneX || 0 : 0);
+    let ty = me ? me.y : (s ? s.zoneY || 0 : 0);
     const zoom = Math.min(w, h) / 1500;
-    x = Math.max(-HALF + w / 2 / zoom, Math.min(HALF - w / 2 / zoom, x));
-    y = Math.max(-HALF + h / 2 / zoom, Math.min(HALF - h / 2 / zoom, y));
-    return { x, y, zoom, w, h };
+    tx = Math.max(-HALF + w / 2 / zoom, Math.min(HALF - w / 2 / zoom, tx));
+    ty = Math.max(-HALF + h / 2 / zoom, Math.min(HALF - h / 2 / zoom, ty));
+    if (!G.cam.on) { G.cam.x = tx; G.cam.y = ty; G.cam.on = true; }
+    else {
+      G.cam.x += (tx - G.cam.x) * 0.14;
+      G.cam.y += (ty - G.cam.y) * 0.14;
+    }
+    return { x: G.cam.x, y: G.cam.y, zoom, w, h };
   }
 
   function paintMap(tiles) {
@@ -631,7 +900,7 @@
     G.mapCanvas = mc;
   }
 
-  function draw() {
+  function draw(dt) {
     const { dpr, w, h } = fit();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#080D0E';
@@ -733,51 +1002,105 @@
       ctx.stroke();
     });
 
-    // 玩家
+    // 玩家：别人按 now-90ms 插值，自己用本地预测
     const me = myPlayer();
+    const pair = interpPair();
     s.p.forEach((p) => {
       if (!p.a) return;
+      let rx = p.x, ry = p.y, rf = p.f;
+      if (p.i === G.myId && G.pred) {
+        rx = G.pred.x; ry = G.pred.y; rf = G.pred.f;
+      } else if (pair) {
+        const qa = pair.a.p.find((q) => q.i === p.i);
+        const qb = pair.b.p.find((q) => q.i === p.i);
+        if (qa && qb) {
+          rx = qa.x + (qb.x - qa.x) * pair.k;
+          ry = qa.y + (qb.y - qa.y) * pair.k;
+          rf = lerpAngle(qa.f, qb.f, pair.k);
+        } else if (qb) { rx = qb.x; ry = qb.y; rf = qb.f; }
+      }
       const col = p.dummy ? '#9E9E9E' : PALETTE[Math.abs(p.c) % PALETTE.length];
+      const rr = 26;
+      const file = MEME_FILE[Math.abs(p.w) % 15];
+      const im = file ? IMG[file] : null;
+      const useSprite = !!(im && im.complete && im.naturalWidth > 0);
+      const bodyH = useSprite ? rr * 4.0 : rr * 2;
+
+      // 影子
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 24, 0, Math.PI * 2);
-      ctx.fillStyle = col;
+      ctx.ellipse(rx, ry + 2, rr * 1.15, rr * 0.62, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
       ctx.fill();
+
       if (p.sh) {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 33, 0, Math.PI * 2);
+        ctx.arc(rx, ry, 33, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(140,220,255,.8)';
         ctx.lineWidth = 5;
         ctx.stroke();
       }
       if (p.inv) {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 30, 0, Math.PI * 2);
+        ctx.arc(rx, ry, 30, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(255,255,255,.7)';
         ctx.lineWidth = 4;
         ctx.stroke();
       }
-      // 朝向
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x + Math.cos(p.f) * 40, p.y + Math.sin(p.f) * 40);
-      ctx.strokeStyle = 'rgba(255,255,255,.6)';
-      ctx.lineWidth = 4;
-      ctx.stroke();
+
+      if (useSprite) {
+        const th = rr * 4.0;
+        const tw = th * im.naturalWidth / im.naturalHeight;
+        const bob = Math.sin(performance.now() * 0.004 + p.w) * rr * 0.05;
+        const top = ry - th * 0.94 + bob;
+        const flip = Math.cos(rf) > 0.15;
+        ctx.save();
+        if (flip) {
+          ctx.translate(rx, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(im, -tw / 2, top, tw, th);
+        } else {
+          ctx.drawImage(im, rx - tw / 2, top, tw, th);
+        }
+        ctx.restore();
+      } else {
+        // 非贴图角色：圆身体 + 朝向和枪
+        ctx.beginPath();
+        ctx.arc(rx, ry - rr * 0.3, rr, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + Math.cos(rf) * 44, ry + Math.sin(rf) * 44);
+        ctx.strokeStyle = 'rgba(20,26,28,.9)';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + Math.cos(rf) * 34, ry + Math.sin(rf) * 34);
+        ctx.strokeStyle = 'rgba(228,223,209,.75)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
       // 血条
-      const hw = 46, hp = Math.max(0, Math.min(1, p.h / 100));
-      ctx.fillStyle = 'rgba(0,0,0,.5)';
-      ctx.fillRect(p.x - hw / 2, p.y - 44, hw, 7);
+      const hw = 50, hp = Math.max(0, Math.min(1, p.h / 100));
+      const barY = ry - bodyH - 12;
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.fillRect(rx - hw / 2, barY, hw, 6);
       ctx.fillStyle = hp > 0.5 ? '#3DDC84' : hp > 0.25 ? '#FFC107' : '#FF5252';
-      ctx.fillRect(p.x - hw / 2, p.y - 44, hw * hp, 7);
+      ctx.fillRect(rx - hw / 2, barY, hw * hp, 6);
+
       // 名字
-      ctx.font = '500 24px "Song Yuan", serif';
+      ctx.font = '500 22px "Song Yuan", serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = p.i === G.myId ? '#FFFFFF' : 'rgba(228,223,209,.85)';
-      ctx.fillText(p.n, p.x, p.y - 54);
+      ctx.fillStyle = p.i === G.myId ? '#FFFFFF' : 'rgba(228,223,209,.9)';
+      ctx.fillText(p.n, rx, barY - 6);
+
       if (p === me && G.state === 3) {
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + inState.ax * 70, p.y + inState.ay * 70);
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + inState.ax * 70, ry + inState.ay * 70);
         ctx.strokeStyle = 'rgba(159,191,199,.55)';
         ctx.lineWidth = 3;
         ctx.setLineDash([8, 8]);
@@ -785,6 +1108,9 @@
         ctx.setLineDash([]);
       }
     });
+
+    // 命中/爆炸/格挡特效
+    drawFx(dt);
 
     ctx.restore();
     if (!G.snap) return;
@@ -799,7 +1125,7 @@
     let sub = '';
     if (s.state === 3) {
       sub = `${Math.floor(s.time)}s`;
-      if (s.mode === 3 && me) sub += ` · 我 ${s.cap[me.i] || 0} 分`;
+      if (s.mode === 3 && me) sub += ` · 我 ${me.cap || 0} 分`;
     } else if (s.state === 2) {
       sub = `${Math.ceil(s.countdown)}s 后开始`;
     }
@@ -809,7 +1135,7 @@
     if (s.mode === 3 && s.state >= 2) {
       capBox.hidden = false;
       const list = $('capList');
-      const rows = s.p.slice().sort((a, b) => (s.cap[b.i] || 0) - (s.cap[a.i] || 0)).slice(0, 6);
+      const rows = s.p.slice().sort((a, b) => (b.cap || 0) - (a.cap || 0)).slice(0, 6);
       list.textContent = '';
       rows.forEach((p) => {
         const li = document.createElement('li');
@@ -817,7 +1143,7 @@
         const a = document.createElement('span');
         a.textContent = p.n;
         const b = document.createElement('span');
-        b.textContent = (s.cap[p.i] || 0) + ' 分';
+        b.textContent = (p.cap || 0) + ' 分';
         li.append(a, b);
         list.append(li);
       });
@@ -836,9 +1162,14 @@
     fireBtn.classList.toggle('on', inState.fire);
   }
 
-  function loop() {
+  let lastT = 0;
+  function loop(nowMs) {
+    const now = nowMs || performance.now();
+    const dt = lastT ? Math.min(0.05, (now - lastT) / 1000) : 0.016;
+    lastT = now;
     keyboardMove();
-    draw();
+    stepPrediction(dt);
+    draw(dt);
     requestAnimationFrame(loop);
   }
 
@@ -870,6 +1201,7 @@
   });
 
   window.__pa = G;   // 调试用：控制台可看连接/快照状态
+  window.__paIn = inState;
 
   const qs = new URLSearchParams(location.search);
   const wantRoom = qs.get('room');
@@ -880,5 +1212,6 @@
       if (card) card.click();
     }
   });
+  preload();
   requestAnimationFrame(loop);
 })();

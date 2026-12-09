@@ -28,6 +28,117 @@
 
   const $ = (id) => document.getElementById(id);
 
+  /* ---------- 二进制观战（和 App/网页版同一套快照） ---------- */
+  const PALETTE = ['#4FC3F7', '#FF7043', '#66BB6A', '#FFD54F',
+    '#BA68C8', '#4DD0E1', '#F06292', '#A1887F'];
+  const MEME_FILE = {
+    5: 'meme_naiwa', 7: 'meme_jiangbanya', 8: 'meme_suanniao', 9: 'meme_dagou',
+    10: 'meme_hajimi', 11: 'meme_dingdongji', 12: 'meme_kunkun',
+    13: 'meme_gugugaga', 14: 'meme_dafeiyu',
+  };
+  const IMG = {};
+  Object.values(MEME_FILE).forEach((n) => {
+    const im = new Image();
+    im.src = 'assets/' + n + '.png';
+    IMG[n] = im;
+  });
+
+  class Reader {
+    constructor(bytes) {
+      this.buf = bytes;
+      this.d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      this.p = 0;
+    }
+    u8() { return this.d.getUint8(this.p++); }
+    i8() { return this.d.getInt8(this.p++); }
+    u16() { const v = this.d.getUint16(this.p); this.p += 2; return v; }
+    i16() { const v = this.d.getInt16(this.p); this.p += 2; return v; }
+    i32() { const v = this.d.getInt32(this.p); this.p += 4; return v; }
+    f32() { const v = this.d.getFloat32(this.p); this.p += 4; return v; }
+    b() { return this.u8() !== 0; }
+    utf() {
+      const n = this.u16();
+      const s = new TextDecoder().decode(this.buf.subarray(this.p, this.p + n));
+      this.p += n;
+      return s;
+    }
+    skip(n) { this.p += n; }
+  }
+
+  const TILE_N = 96;
+
+  function readSnap(r) {
+    const s = {
+      tick: r.i32(), state: r.u8(), time: r.f32(), countdown: r.f32(),
+      cx: r.f32(), cy: r.f32(), radius: r.f32(), phaseLeft: r.f32(),
+      phaseMode: r.u8(), dps: r.f32(), mapVer: r.i32(), hasMap: r.b(),
+    };
+    if (s.hasMap) {
+      s.tiles = r.buf.subarray(r.p, r.p + TILE_N * TILE_N);
+      r.skip(TILE_N * TILE_N);
+    }
+    s.n = r.u8();
+    s.p = [];
+    for (let i = 0; i < s.n; i++) {
+      s.p.push({
+        i: r.u8(), n: r.utf(), x: r.f32(), y: r.f32(), f: r.f32(), h: r.f32(),
+        a: r.b(), sh: r.b(), d: r.i16(), k: r.i16(), c: r.u8(), w: r.u8(),
+        rv: r.b(), mk: r.i8(), stun: r.f32(), cast: r.f32(), ch: r.f32(),
+        combo: r.i8(), dis: r.f32(), blind: r.b(), sum: r.i8(), sumCd: r.f32(),
+        inv: r.b(), skillCd: r.f32(), resp: r.f32(), tmp: r.f32(),
+        swT: r.f32(), swM: r.f32(), swCh: r.i8(), team: r.i8(), dummy: r.b(),
+      });
+    }
+    s.nW = r.u8(); s.waves = [];
+    for (let i = 0; i < s.nW; i++) {
+      s.waves.push({ x: r.f32(), y: r.f32(), ang: r.f32(), dist: r.f32(), half: r.f32(), reach: r.f32(), owner: r.i8() });
+    }
+    s.nF = r.u8(); s.fires = [];
+    for (let i = 0; i < s.nF; i++) s.fires.push({ x: r.f32(), y: r.f32(), r: r.f32(), p: r.f32() });
+    s.nG = r.u8(); s.lobs = [];
+    for (let i = 0; i < s.nG; i++) {
+      s.lobs.push({ x: r.f32(), y: r.f32(), tx: r.f32(), ty: r.f32(), p: r.f32(), owner: r.i8() });
+    }
+    s.nb = r.u8(); s.bullets = [];
+    for (let i = 0; i < s.nb; i++) {
+      s.bullets.push({ x: r.f32(), y: r.f32(), vx: r.f32(), vy: r.f32(), owner: r.i8(), kind: r.i8() });
+    }
+    s.nA = r.u8(); s.arcs = [];
+    for (let i = 0; i < s.nA; i++) {
+      s.arcs.push({ x: r.f32(), y: r.f32(), ang: r.f32(), r: r.f32(), half: r.f32(), t: r.f32() });
+    }
+    s.ne = r.u8(); s.events = [];
+    for (let i = 0; i < s.ne; i++) s.events.push({ k: r.i8(), x: r.f32(), y: r.f32(), a: r.i32() });
+    s.mode = r.u8();
+    s.scoreA = r.i16();
+    s.scoreB = r.i16();
+    s.zoneX = r.f32();
+    s.zoneY = r.f32();
+    s.zoneR = r.f32();
+    const cn = r.u8();
+    s.cap = [];
+    for (let i = 0; i < cn; i++) s.cap.push(r.i16());
+    return s;
+  }
+
+  function snapToView(s) {
+    return {
+      room: selected, st: s.state, mode: s.mode, t: Math.round(s.time),
+      cd: Math.ceil(s.countdown),
+      zx: Math.round(s.zoneX), zy: Math.round(s.zoneY), zr: Math.round(s.zoneR),
+      cx: Math.round(s.cx), cy: Math.round(s.cy), r: Math.round(s.radius),
+      sa: s.scoreA, sb: s.scoreB, ph: s.phaseMode, pl: Math.round(s.phaseLeft),
+      mv: s.mapVer, mw: TILE_N, mh: TILE_N, ts: 64,
+      p: s.p.map((q, idx) => ({
+        i: q.i, n: q.n, x: q.x, y: q.y, f: q.f, h: q.h,
+        a: q.a ? 1 : 0, k: q.k, w: q.w, t: q.team, c: q.c,
+        b: q.dummy ? 1 : 0, s: s.cap[idx] || 0,   // cap[] 按快照顺序，不是 id
+      })),
+      _snap: s,
+    };
+  }
+
+
   /* ---------- 版本徽标 ---------- */
   const verBadge = $('ver-badge');
   if (verBadge) {
@@ -73,6 +184,43 @@
   let retry = null;
   let mapCache = { ver: -1, bytes: null };
   let lastData = null;
+  let binBuf = new Uint8Array(0);
+  const fxList = [];
+
+  function concatBytes(a, b) {
+    const out = new Uint8Array(a.length + b.length);
+    out.set(a); out.set(b, a.length);
+    return out;
+  }
+
+  function drainBin() {
+    while (binBuf.length >= 4) {
+      const n = new DataView(binBuf.buffer, binBuf.byteOffset, 4).getUint32(0);
+      if (n <= 0 || n > (1 << 20)) { binBuf = new Uint8Array(0); return; }
+      if (binBuf.length < 4 + n) return;
+      const body = binBuf.subarray(4, 4 + n);
+      binBuf = binBuf.subarray(4 + n);
+      if (body[0] !== 12) continue;                    // 只认快照
+      const snap = readSnap(new Reader(body.subarray(1)));
+      if (snap.hasMap) mapCache = { ver: snap.mapVer, bytes: snap.tiles };
+      spawnFx(snap.events);
+      const j = snapToView(snap);
+      lastData = j;
+      showEmpty(null);
+      draw(j);
+      renderBoard(j);
+    }
+  }
+
+  const FX_LIFE = { 1: 240, 2: 320, 3: 560, 4: 600, 5: 520, 9: 420, 10: 300, 13: 260 };
+  function spawnFx(events) {
+    const now = performance.now();
+    (events || []).forEach((e) => {
+      if (!FX_LIFE[e.k]) return;
+      fxList.push({ k: e.k, x: e.x, y: e.y, at: now });
+      if (fxList.length > 40) fxList.shift();
+    });
+  }
 
   const setText = (node, s) => { if (node) node.textContent = s; };
 
@@ -164,7 +312,7 @@
 
   function wsUrl(roomId) {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${location.host}/arena/ws?room=${encodeURIComponent(roomId)}&mode=spec`;
+    return `${proto}//${location.host}/arena/ws?room=${encodeURIComponent(roomId)}&mode=spec&bin=1`;
   }
 
   function closeWs() {
@@ -190,10 +338,15 @@
     let sock = null;
     try { sock = new WebSocket(wsUrl(roomId)); } catch (e) { return; }
     ws = sock;
+    sock.binaryType = 'arraybuffer';
     sock.onopen = () => { opened = true; showEmpty(null); };
     sock.onmessage = (ev) => {
       if (ws !== sock) return;                 // 已经被切走的旧连接
-      if (typeof ev.data !== 'string') return;
+      if (typeof ev.data !== 'string') {
+        binBuf = concatBytes(binBuf, new Uint8Array(ev.data));
+        drainBin();
+        return;
+      }
       let j;
       try { j = JSON.parse(ev.data); } catch (e) { return; }
       if (j.error) { showEmpty('房间连不上'); return; }
@@ -314,6 +467,114 @@
       ctx.stroke();
     }
 
+    // 子弹、火场、榴弹落点、冲击波（只有二进制快照才有）
+    const sn = j._snap;
+    if (sn) {
+      (sn.fires || []).forEach((f) => {
+        ctx.beginPath();
+        ctx.arc(sx(f.x), sy(f.y), Math.max(1.5, Math.abs(f.r) * k), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,138,80,.18)';
+        ctx.fill();
+      });
+      (sn.lobs || []).forEach((g) => {
+        ctx.beginPath();
+        ctx.arc(sx(g.tx), sy(g.ty), Math.max(2, 110 * k), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,180,90,.55)';
+        ctx.lineWidth = Math.max(1, 2.2 * k);
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+      (sn.waves || []).forEach((wv) => {
+        ctx.save();
+        ctx.translate(sx(wv.x), sy(wv.y));
+        ctx.rotate(wv.ang || 0);
+        ctx.beginPath();
+        ctx.arc((wv.dist || 0) * k, 0, Math.max(2, (wv.reach || 60) * k),
+          -(wv.half || 0.6), (wv.half || 0.6));
+        ctx.strokeStyle = 'rgba(255,224,130,.7)';
+        ctx.lineWidth = Math.max(1, 6 * k);
+        ctx.stroke();
+        ctx.restore();
+      });
+      (sn.bullets || []).forEach((b) => {
+        ctx.beginPath();
+        ctx.moveTo(sx(b.x), sy(b.y));
+        ctx.lineTo(sx(b.x - b.vx * 0.03), sy(b.y - b.vy * 0.03));
+        ctx.strokeStyle = b.owner >= 0 ? 'rgba(255,235,170,.85)' : 'rgba(255,150,150,.8)';
+        ctx.lineWidth = Math.max(1, 4 * k);
+        ctx.stroke();
+      });
+      (sn.arcs || []).forEach((a) => {
+        ctx.beginPath();
+        ctx.arc(sx(a.x), sy(a.y), Math.max(2, a.r * k), a.ang - a.half, a.ang + a.half);
+        ctx.strokeStyle = 'rgba(255,240,180,' + Math.max(0, 1 - a.t / 0.35) + ')';
+        ctx.lineWidth = Math.max(1, 6 * k);
+        ctx.stroke();
+      });
+      const now = performance.now();
+      for (let i = fxList.length - 1; i >= 0; i--) {
+        const f = fxList[i];
+        const life = FX_LIFE[f.k];
+        const age = now - f.at;
+        if (age > life) { fxList.splice(i, 1); continue; }
+        const t = age / life;
+        ctx.globalAlpha = 1 - t;
+        const px = sx(f.x), py = sy(f.y);
+        if (f.k === 5) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 190 * k * (0.35 + 0.75 * t)), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,150,60,.3)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,210,120,.85)';
+          ctx.lineWidth = Math.max(1, 6 * k);
+          ctx.stroke();
+        } else if (f.k === 1) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 40 * k * (0.3 + t)), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,224,150,.9)';
+          ctx.lineWidth = Math.max(1, 3 * k);
+          ctx.stroke();
+        } else if (f.k === 2) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 56 * k * (0.5 + t)), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(220,240,255,.85)';
+          ctx.lineWidth = Math.max(1, 2.6 * k);
+          ctx.stroke();
+        } else if (f.k === 3) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 70 * k * (0.3 + t)), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(180,190,200,.6)';
+          ctx.lineWidth = Math.max(1, 3 * k);
+          ctx.stroke();
+        } else if (f.k === 9) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 46 * k * (0.4 + t)), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(140,232,178,.9)';
+          ctx.lineWidth = Math.max(1, 2.6 * k);
+          ctx.stroke();
+        } else if (f.k === 10) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.5, 22 * k * (0.5 + t)), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,150,70,.45)';
+          ctx.fill();
+        } else if (f.k === 4) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 60 * k * (0.6 + t)), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(160,110,190,.5)';
+          ctx.lineWidth = Math.max(1, 2.4 * k);
+          ctx.stroke();
+        } else if (f.k === 13) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 34 * k * (0.4 + t)), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,236,170,.85)';
+          ctx.lineWidth = Math.max(1, 2.4 * k);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
     const showP = j.st >= 2;   // 大厅/选人阶段还没落点
     const players = showP && Array.isArray(j.p) ? j.p.slice() : [];
     players.sort((a, b) => (a.a === b.a ? b.k - a.k : b.a - a.a));
@@ -321,18 +582,32 @@
 
     players.forEach((p) => {
       const x = sx(p.x), y = sy(p.y);
-      const col = '#' + (p.c >>> 0).toString(16).padStart(6, '0');
+      const col = PALETTE[p.c % PALETTE.length];
       const r = Math.max(3, 26 * k * 1.1);
+      const file = MEME_FILE[Math.abs(p.w) % 15];
+      const im = file ? IMG[file] : null;
+      const useSprite = !!(im && im.complete && im.naturalWidth > 0);
 
       if (!p.a) {
-        ctx.globalAlpha = 0.3;
+        ctx.globalAlpha = 0.35;
         ctx.beginPath();
-        ctx.arc(x, y, r * 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = '#5E6A6A';
-        ctx.fill();
+        ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r);
+        ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r);
+        ctx.strokeStyle = '#67716E';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
         ctx.globalAlpha = 1;
         return;
       }
+
+      // 人物底下的一团微光：小地图上人物只有十几像素，加光才看得见
+      const gr = ctx.createRadialGradient(x, y - r, 0, x, y - r, r * 3.2);
+      gr.addColorStop(0, col + 'AA');
+      gr.addColorStop(1, col + '00');
+      ctx.beginPath();
+      ctx.arc(x, y - r * 0.6, r * 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = gr;
+      ctx.fill();
 
       ctx.beginPath();
       ctx.arc(x, y, r + 2.4, 0, Math.PI * 2);
@@ -346,24 +621,39 @@
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = col;
-      ctx.fill();
-      if (p.b) {
+      if (useSprite) {
+        const th = Math.max(19, 300 * k);
+        const tw = th * im.naturalWidth / im.naturalHeight;
+        ctx.save();
+        if (Math.cos(p.f || 0) > 0.15) {
+          ctx.translate(x, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(im, -tw / 2, y - th * 0.9, tw, th);
+        } else {
+          ctx.drawImage(im, x - tw / 2, y - th * 0.9, tw, th);
+        }
+        ctx.restore();
+      } else {
         ctx.beginPath();
-        ctx.arc(x, y, r * 0.44, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(11,17,18,.75)';
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = col;
         ctx.fill();
+        if (p.b) {
+          ctx.beginPath();
+          ctx.arc(x, y, r * 0.44, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(11,17,18,.75)';
+          ctx.fill();
+        }
       }
 
       if (label) {
+        const ly = y - (useSprite ? Math.max(19, 300 * k) * 0.95 : r) - 6;
         ctx.font = '500 10.5px "Song Yuan","Noto Serif SC",serif';
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(0,0,0,.6)';
-        ctx.fillText(p.n, x + 0.6, y - r - 6.6);
-        ctx.fillStyle = '#E4DFD1';
-        ctx.fillText(p.n, x, y - r - 7);
+        ctx.fillStyle = 'rgba(0,0,0,.65)';
+        ctx.fillText(p.n, x + 0.6, ly + 0.6);
+        ctx.fillStyle = p.b ? '#B9C4C1' : '#E4DFD1';
+        ctx.fillText(p.n, x, ly);
       }
     });
 
@@ -416,7 +706,7 @@
     players.forEach((p, i) => {
       alive.add(p.i);
       const it = boardRow(p.i);
-      const col = '#' + (p.c >>> 0).toString(16).padStart(6, '0');
+      const col = PALETTE[p.c % PALETTE.length];
       const sig = col + '|' + p.n + '|' + (p.b ? 1 : 0);
       if (sig !== it.sig) {
         it.sig = sig;

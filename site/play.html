@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>网页试玩 · 神人与入机</title>
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="app.css?v=17">
+<link rel="stylesheet" href="app.css?v=18">
 <style>
   :root {
     --ink: #0B1112;
@@ -76,6 +76,14 @@
   }
   .rbtn span { position: relative; }
   .rbtn.on { border-color: #C98A8E; background: rgba(120,52,56,.9); }
+  .hud .esc {
+    position: absolute; left: 16px; bottom: 158px; pointer-events: auto;
+    padding: 7px 14px; font-size: 12px; border-radius: 999px;
+    background: rgba(20,32,34,.7); border: 1px solid #35484B; color: var(--dim);
+    font: inherit; letter-spacing: .1em; cursor: pointer;
+  }
+  .hud .esc:active { color: var(--paper); border-color: #6E9AA2; }
+  .hud .esc.cool { opacity: .45; }
   .stick {
     position: absolute; left: 16px; bottom: 16px; width: 132px; height: 132px;
     border-radius: 50%; border: 1px solid #2C3E41; background: rgba(20,32,34,.55);
@@ -133,9 +141,18 @@
   .res tr.me td { color: #fff; }
   .tip { color: var(--cinnabar); font-size: 12px; min-height: 18px; margin: 8px 0 0; }
   @media (max-width: 560px) {
+    .hud .esc { bottom: 142px; padding: 6px 12px; }
     .hud .cap { display: none; }
     .hud .hp { width: 150px; }
-    .stick { width: 116px; height: 116px; }
+    .hud .esc {
+    position: absolute; left: 16px; bottom: 158px; pointer-events: auto;
+    padding: 7px 14px; font-size: 12px; border-radius: 999px;
+    background: rgba(20,32,34,.7); border: 1px solid #35484B; color: var(--dim);
+    font: inherit; letter-spacing: .1em; cursor: pointer;
+  }
+  .hud .esc:active { color: var(--paper); border-color: #6E9AA2; }
+  .hud .esc.cool { opacity: .45; }
+  .stick { width: 116px; height: 116px; }
     .rbtn.fire { width: 76px; height: 76px; }
   }
 </style>
@@ -156,6 +173,7 @@
       <div class="hp"><span id="hpText">—</span><b><i id="hpBar"></i></b></div>
       <div class="top"><strong id="stateText">—</strong><span id="timeText"></span></div>
       <div class="cap" id="capBox" hidden><span>据点排行</span><ol id="capList"></ol></div>
+      <button class="esc" id="btnUnstuck" type="button">脱困</button>
       <div class="stick" id="stick"><i id="knob"></i></div>
       <div class="cd">
         <button class="rbtn" id="btnSum" type="button"><span>盾</span><b class="cdmask"></b></button>
@@ -222,6 +240,6 @@
     </div>
   </div>
 </div>
-<script src="play.js?v=5" defer></script>
+<script src="play.js?v=12" defer></script>
 </body>
 </html>

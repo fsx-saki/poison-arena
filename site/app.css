@@ -474,7 +474,7 @@ section[id],article[id]{scroll-margin-top:76px}
 .btn-ghost:hover{border-color:var(--ink);background:rgba(27,33,31,.04);transform:translateY(-1px)}
 
 /* ══════════════ 伍 · 观战 ══════════════ */
-.live{border:1px solid var(--ink);background:var(--night);color:var(--night-ink);max-width:940px;margin-inline:auto}
+.live{border:1px solid var(--ink);background:var(--night);color:var(--night-ink);max-width:min(100%,1020px);margin-inline:auto}
 .live-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line-night-soft)}
 .live-title{display:flex;align-items:baseline;gap:10px;min-width:0;flex:1}
 .live-title strong{font-size:.94rem;letter-spacing:.08em;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -495,11 +495,11 @@ section[id],article[id]{scroll-margin-top:76px}
 .live-pill.off .dot{background:#D0715F}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(111,211,168,.45)}70%{box-shadow:0 0 0 9px rgba(111,211,168,0)}100%{box-shadow:0 0 0 0 rgba(111,211,168,0)}}
 
-.live-grid{display:grid;grid-template-columns:minmax(0,1fr) 280px}
-.stage{position:relative;background:#0B1112;display:grid;place-items:center;padding:clamp(8px,1.4vw,14px);min-height:clamp(220px,40vh,420px)}
+.live-grid{display:grid;grid-template-columns:minmax(0,1fr) 264px}
+.stage{position:relative;background:#0B1112;display:grid;place-items:center;padding:clamp(8px,1.2vw,12px);min-height:clamp(240px,74vh,700px)}
 .stage-idle{position:absolute;inset:auto;width:min(64%,300px);color:var(--night-soft);opacity:.5;pointer-events:none}
 .stage-idle[hidden]{display:none}
-#map{position:relative;display:block;width:min(100%,clamp(200px,40vh,420px));aspect-ratio:1;height:auto}
+#map{position:relative;display:block;width:min(100%,clamp(240px,72vh,660px));aspect-ratio:1;height:auto}
 .stage-hud{position:absolute;left:clamp(12px,1.8vw,20px);right:clamp(12px,1.8vw,20px);bottom:clamp(10px,1.4vw,16px);
   display:flex;justify-content:space-between;pointer-events:none;font-size:var(--fs-micro);letter-spacing:.12em;color:var(--night-soft)}
 .stage-hud span{background:rgba(9,15,15,.72);border:1px solid var(--line-night-soft);padding:2px 8px;border-radius:2px}
