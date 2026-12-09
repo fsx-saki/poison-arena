@@ -1363,6 +1363,8 @@ public class World {
         addEvent(big ? EV_JUDGE : EV_SHOUT, p.x, p.y, (int) radius);
         addArc(p.x, p.y, (float) Math.toDegrees(p.facing), radius, big ? 78f : 70f);
         boolean hitAny = false;
+        P far = null;
+        float farD = -1f;
         for (P q : players) {
             if (!q.alive || q.id == p.id) continue;
             float dx = q.x - p.x, dy = q.y - p.y;
@@ -1376,12 +1378,39 @@ public class World {
             q.charge = 0f;
             q.fireCd = Math.max(q.fireCd, 0.30f);
             hitAny = true;
+            if (d > farD) { farD = d; far = q; }          // 记最远的那个，吼完闪到它背后
         }
         if (hitAny && !big) {
             p.combo++;
             p.comboT = 3f;
         }
-        attackStep(p, 46f);          // 汪完顺势往前压半步
+        if (!shoutWarp(p, far)) attackStep(p, 46f);       // 没吼到人才往前压半步
+    }
+
+    /**
+     * 大狗叫的位移：闪到被吼中的敌人「另一侧」。
+     * 选最远的那个，等于顺着扇面穿过去；落点卡墙就留在原地。
+     */
+    boolean shoutWarp(P p, P target) {
+        if (target == null || !target.alive) return false;
+        float dx = target.x - p.x, dy = target.y - p.y;
+        float d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.01f) return false;
+        float ux = dx / d, uy = dy / d;
+        float gap = PLAYER_R * 2f + 16f;
+        float nx = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, target.x + ux * gap));
+        float ny = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, target.y + uy * gap));
+        if (!free(nx, ny)) {
+            // 背后是墙：挤到敌人身边，别把自己送进障碍
+            nx = target.x;
+            ny = target.y;
+        }
+        addEvent(EV_WAVE, p.x, p.y, 70);
+        p.x = nx;
+        p.y = ny;
+        pushOutOfBox(p);
+        addEvent(EV_WAVE, p.x, p.y, 90);
+        return true;
     }
 
     /** 哈基米：贴脸哈一口，自己往后弹；哈满三下下一口炸毛 */
@@ -1927,10 +1956,11 @@ public class World {
     void knock(P p, float vx, float vy, float amount) {
         float l = (float) Math.sqrt(vx * vx + vy * vy);
         if (l < 0.001f) return;
+        amount *= 0.5f;                       // 统一减半：所有击退都走这里
         p.x += vx / l * amount;
         p.y += vy / l * amount;
-        p.x = Math.max(-HALF, Math.min(HALF, p.x));
-        p.y = Math.max(-HALF, Math.min(HALF, p.y));
+        p.x = Math.max(-FIELD, Math.min(FIELD, p.x));
+        p.y = Math.max(-FIELD, Math.min(FIELD, p.y));
         pushOutOfBox(p);
     }
 

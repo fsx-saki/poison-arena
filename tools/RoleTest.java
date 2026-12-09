@@ -308,8 +308,14 @@ public class RoleTest {
         shoot(w, 0.2f, 0.4f);
         dmg = before - w.byId(2).hp;
         check("大狗叫扇面命中", dmg > 9f && dmg < 15f, "掉了 " + dmg);
+        check("大狗叫吼完闪到敌人另一侧", w.byId(1).x > w.byId(2).x,
+                "自己 x=" + w.byId(1).x + " 敌人 x=" + w.byId(2).x);
         check("大狗叫连击计数", w.byId(1).combo == 1, "combo=" + w.byId(1).combo);
         idle(w, 1.2f);
+        w.byId(1).x = 0f;
+        w.byId(1).y = 0f;
+        w.byId(2).x = 120f;
+        w.byId(2).y = 0f;
         w.byId(2).hp = 100f;
         w.byId(1).combo = 3;
         w.byId(1).comboT = 3f;
