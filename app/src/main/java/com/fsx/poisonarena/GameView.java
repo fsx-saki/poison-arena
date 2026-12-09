@@ -130,6 +130,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     Snap prev, cur;
     int myId = -1;
 
+    // 小地图：96×96 的位图，只在换图时重建
+    Bitmap miniBmp;
+    int miniVer = Integer.MIN_VALUE;
+
     // 输入
     final Input in = new Input();
     int movePtr = -1, aimPtr = -1, shieldPtr = -1;
@@ -1316,7 +1320,9 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             float pulse = 0.88f + 0.12f * (float) Math.sin(t * 5.5f + i);
 
             if (sn.fr[i] < 0f) {
-                // 酱汁 / 气味：一摊褐色的东西，踩上去黏脚
+                // 酱汁 / 气味：一摊褐色的东西，踩上去黏脚。只在地面这一层画，
+                // 不然第二遍（盖草那层）会把酱糊到人身上
+                if (!glow) continue;
                 float R = -sn.fr[i] * s;
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor((int) (70 + 40 * p) << 24 | 0xFF7B4A20);
@@ -2316,6 +2322,88 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     final int[] capIdx = new int[Proto.MAXP];
 
     /** 据点争夺（单人）：自己的分 + 右侧按攒分排行 */
+    /** 小地图外框（右上角），据点排行要靠它让位 */
+    void miniRect(RectF out) {
+        float size = 88 * dp, m = 12 * dp;
+        out.set(w - size - m, m, w - m, m + size);
+    }
+
+    void ensureMiniMap(int ver) {
+        if (miniBmp != null && miniVer == ver) return;
+        int W = MapData.W, H = MapData.H;
+        if (miniBmp == null) miniBmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        int[] px = new int[W * H];
+        byte[] t = MapData.tile;
+        for (int i = 0; i < t.length && i < px.length; i++) {
+            int c;
+            switch (t[i]) {
+                case MapData.T_GRASS: c = 0xFF24422D; break;
+                case MapData.T_WATER: c = 0xFF1B4257; break;
+                case MapData.T_WALL: c = 0xFF4A5A63; break;
+                default: c = 0xFF17222B;
+            }
+            px[i] = c;
+        }
+        miniBmp.setPixels(px, 0, W, 0, 0, W, H);
+        miniVer = ver;
+    }
+
+    /** 小地图：地图底图 + 毒圈/据点圈 + 所有人（自己高亮） */
+    void drawMiniMap(Canvas c, Snap sn, int mi) {
+        if (sn.mapVer != miniVer) ensureMiniMap(sn.mapVer);
+        miniRect(rect);
+        float x0 = rect.left, y0 = rect.top, size = rect.width();
+
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xB3000000);
+        c.drawRoundRect(x0 - 3 * dp, y0 - 3 * dp, x0 + size + 3 * dp, y0 + size + 3 * dp,
+                6 * dp, 6 * dp, paint);
+
+        if (miniBmp != null) {
+            srcR.set(0, 0, MapData.W, MapData.H);
+            dstR.set(x0, y0, x0 + size, y0 + size);
+            paint.setAlpha(235);
+            c.drawBitmap(miniBmp, srcR, dstR, paint);
+            paint.setAlpha(255);
+        }
+
+        float cx0 = x0 + size / 2f, cy0 = y0 + size / 2f;
+        float k = size / (2f * World.HALF);
+
+        // 圈
+        paint.setStyle(Paint.Style.STROKE);
+        if (sn.mode == World.MODE_POISON && sn.radius > 0) {
+            paint.setStrokeWidth(1.4f * dp);
+            paint.setColor(0xCCFF4D6D);
+            c.drawCircle(cx0 + sn.cx * k, cy0 + sn.cy * k, Math.max(1.5f * dp, sn.radius * k), paint);
+        }
+        if (sn.mode == World.MODE_CAPTURE) {
+            paint.setStrokeWidth(1.4f * dp);
+            paint.setColor(0xCC4FD8FF);
+            c.drawCircle(cx0 + sn.zoneX * k, cy0 + sn.zoneY * k, Math.max(1.5f * dp, sn.zoneR * k), paint);
+        }
+
+        // 人
+        paint.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < sn.n && i < Proto.MAXP; i++) {
+            if (!sn.alive[i]) continue;
+            float px = cx0 + sn.px[i] * k, py = cy0 + sn.py[i] * k;
+            boolean me = i == mi;
+            if (me) {
+                paint.setColor(0x66FFFFFF);
+                c.drawCircle(px, py, 5.4f * dp, paint);
+            }
+            paint.setColor(me ? 0xFFFFFFFF : PALETTE[Math.abs(sn.color[i]) % PALETTE.length]);
+            c.drawCircle(px, py, (me ? 3.2f : 2.3f) * dp, paint);
+        }
+
+        // 外框
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.2f * dp);
+        paint.setColor(0x66FFFFFF);
+        c.drawRoundRect(x0, y0, x0 + size, y0 + size, 4 * dp, 4 * dp, paint);
+    }
+
     void drawCaptureHud(Canvas c, Snap sn, int mi) {
         int mine = mi >= 0 ? sn.cap[mi] : 0;
         int best = 0;
@@ -2375,7 +2463,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             String row = nm + "  " + sn.cap[k] + "分";
             c.drawText(row, right, y, text);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFF000000 | (sn.color[k] & 0xFFFFFF));
+            paint.setColor(PALETTE[Math.abs(sn.color[k]) % PALETTE.length]);
             float dotR = 3f * dp;
             c.drawCircle(right - text.measureText(row) - 9 * dp, y - 4 * dp, dotR, paint);
         }
@@ -2462,7 +2550,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             c.drawText((int) Math.ceil(hp) + " HP", bx + 8 * dp, by + 11 * dp, text);
             text.setColor(0xFF9AA4B2);
             c.drawText("伤害 " + sn.dmg[mi] + " · 击杀 " + sn.kills[mi]
-                    + " · " + World.weaponName(sn.weapon[mi]), bx + bw + 14 * dp, by + 11 * dp, text);
+                    + " · " + World.weaponName(sn.weapon[mi]), bx, by + bh + 15 * dp, text);
             float myX = sn.alive[mi] && predInit ? predX : sn.px[mi];
             float myY = sn.alive[mi] && predInit ? predY : sn.py[mi];
             boolean hid = MapData.patchAt(myX, myY) >= 0;
@@ -2486,7 +2574,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (stb.length() > 0) {
                 text.setColor(stunned ? 0xFFFFF176 : burning ? 0xFFFF8A65
                         : sn.mark[mi] > 0 ? 0xFFFFD54F : hid ? 0xFF7BD88F : wet ? 0xFF6EC6E8 : 0xFF4DD0E1);
-                c.drawText(stb.toString(), bx, by + 30 * dp, text);
+                c.drawText(stb.toString(), bx, by + 48 * dp, text);
             }
 
             if (!sn.alive[mi]) {
@@ -2507,6 +2595,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                     c.drawText("观战中，打完看排名", w / 2, h * 0.42f + 30 * dp, text);
             }
         }
+
+        if (sn.state == World.COUNTDOWN_S || sn.state == World.PLAYING) drawMiniMap(c, sn, mi);
     }
 
     void drawControls(Canvas c) {
