@@ -25,6 +25,7 @@ import time
 from urllib.parse import unquote
 
 ROOMS_DIR = os.environ.get("ARENA_ROOMS", "/var/lib/arena/rooms")
+LOG_PATH = os.environ.get("ARENA_LOG", "/var/log/arena-gateway.log")
 GAME_HOST = os.environ.get("ARENA_GAME_HOST", "127.0.0.1")
 LISTEN_HOST = os.environ.get("ARENA_LISTEN_HOST", "127.0.0.1")
 LISTEN_PORT = int(os.environ.get("ARENA_LISTEN_PORT", "18090"))
@@ -116,6 +117,19 @@ async def ws_send(writer, data, text=False, lock=None):
         await writer.drain()
 
 
+async def ws_ping(writer, payload=b""):
+    """发一个 WS ping（浏览器/客户端会自动回 pong），用来发现半死的连接。"""
+    n = len(payload)
+    if n < 126:
+        head = bytes([0x89, n])
+    elif n < (1 << 16):
+        head = bytes([0x89, 126]) + struct.pack(">H", n)
+    else:
+        head = bytes([0x89, 127]) + struct.pack(">Q", n)
+    writer.write(head + payload)
+    await writer.drain()
+
+
 async def ws_read(reader):
     """返回 (opcode, payload)；连接关闭返回 (None, None)。"""
     h = await reader.readexactly(2)
@@ -133,6 +147,15 @@ async def ws_read(reader):
         for i in range(n):
             payload[i] ^= mask[i & 3]
     return opcode, bytes(payload)
+
+
+def log(msg):
+    """简单文件日志：这台 VPS 没有持久 journal，出问题要能回看。"""
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S"), msg))
+    except Exception:
+        pass
 
 
 # ---------------- 工具 ----------------
@@ -183,12 +206,33 @@ async def bridge_player(reader, writer, room, name):
     await gw.drain()
 
     closed = asyncio.Event()
+    tag = "play:%s" % room.get("id")
+
+    state = {"last": time.time()}
+    log("open %s" % tag)
+
+    async def beat():
+        """半死的连接（浏览器被杀、手机断网）靠 ping 收不到 pong 来收尾，
+        不然房间的 spectators 会永远显示有人在看。"""
+        try:
+            while not closed.is_set():
+                await asyncio.sleep(20)
+                if time.time() - state["last"] > 55:
+                    log("beat timeout %s (no frame for %.0fs)" % (tag, time.time() - state["last"]))
+                    break
+                # drain 在对端消失后可能永远不返回，加超时，否则心跳自己也卡死
+                await asyncio.wait_for(ws_ping(writer), timeout=8)
+        except Exception as e:
+            log("beat error %s: %r" % (tag, e))
+        finally:
+            closed.set()
 
     async def up():          # WS -> 游戏
         lock = asyncio.Lock()
         try:
             while True:
                 op, payload = await ws_read(reader)
+                state["last"] = time.time()
                 if op is None or op == 0x8:
                     break
                 if op == 0x9:
@@ -218,10 +262,11 @@ async def bridge_player(reader, writer, room, name):
 
     t1 = asyncio.create_task(up())
     t2 = asyncio.create_task(down())
+    t3 = asyncio.create_task(beat())
     await closed.wait()
-    sys.stderr.write("[gateway] bridge_player %s closed\n" % room.get("id"))
+    log("closed %s" % tag)
     sys.stderr.flush()
-    for t in (t1, t2):
+    for t in (t1, t2, t3):
         t.cancel()
     for w in (gw, writer):
         try:
@@ -260,10 +305,29 @@ async def bridge_spec(reader, writer, room):
         finally:
             closed.set()
 
+    state = {"last": time.time()}
+    tag = "spec:%s" % room.get("id")
+    log("open %s" % tag)
+
+    async def beat():
+        try:
+            while not closed.is_set():
+                await asyncio.sleep(20)
+                if time.time() - state["last"] > 55:
+                    log("beat timeout %s (no frame for %.0fs)" % (tag, time.time() - state["last"]))
+                    break
+                # drain 在对端消失后可能永远不返回，加超时，否则心跳自己也卡死
+                await asyncio.wait_for(ws_ping(writer), timeout=8)
+        except Exception as e:
+            log("beat error %s: %r" % (tag, e))
+        finally:
+            closed.set()
+
     async def up():          # 观战只读，忽略任何输入，但要把 close 处理掉
         try:
             while True:
                 op, _ = await ws_read(reader)
+                state["last"] = time.time()
                 if op is None or op == 0x8:
                     break
         except Exception:
@@ -273,8 +337,10 @@ async def bridge_spec(reader, writer, room):
 
     t1 = asyncio.create_task(up())
     t2 = asyncio.create_task(down())
+    t3 = asyncio.create_task(beat())
     await closed.wait()
-    for t in (t1, t2):
+    log("closed %s" % tag)
+    for t in (t1, t2, t3):
         t.cancel()
     for w in (gw, writer):
         try:
