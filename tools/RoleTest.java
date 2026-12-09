@@ -183,9 +183,9 @@ public class RoleTest {
         // 两块互不相连的草：patch 0 在 x≈0 附近，patch 1 在 x≈640 附近
         World g = make(World.W_RIFLE, World.W_RIFLE);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
-        for (int ty = 24; ty <= 26; ty++) {
-            for (int tx = 24; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
-            for (int tx = 32; tx <= 34; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+        for (int ty = MapData.H / 2; ty <= MapData.H / 2 + 2; ty++) {
+            for (int tx = MapData.W / 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+            for (int tx = MapData.W / 2 + 8; tx <= MapData.W / 2 + 10; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
         }
         MapData.rebuildPatches();
         World.P ga = g.byId(1), gb = g.byId(2);
@@ -226,8 +226,8 @@ public class RoleTest {
         // 奶蛙推波也会暴露自己（不是只有开枪才暴露）
         World g2 = make(World.W_FROG, World.W_RIFLE);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
-        for (int ty = 24; ty <= 26; ty++)
-            for (int tx = 24; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+        for (int ty = MapData.H / 2; ty <= MapData.H / 2 + 2; ty++)
+            for (int tx = MapData.W / 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
         MapData.rebuildPatches();
         World.P f1 = g2.byId(1), f2 = g2.byId(2);
         f1.x = 32f; f1.y = 32f;
@@ -329,8 +329,8 @@ public class RoleTest {
         // ---- 叮咚鸡：鸣笛把草丛里的人照出来 ----
         w = make(World.W_PING, World.W_RIFLE);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
-        for (int ty = 24; ty <= 26; ty++)
-            for (int tx = 30; tx <= 32; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
+        for (int ty = MapData.H / 2; ty <= MapData.H / 2 + 2; ty++)
+            for (int tx = MapData.W / 2 + 6; tx <= MapData.W / 2 + 8; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
         MapData.rebuildPatches();
         World.P p1 = w.byId(1), p2 = w.byId(2);
         p1.x = 0f; p1.y = 32f;
@@ -373,8 +373,8 @@ public class RoleTest {
         // ---- 大肥鱼：泡水里回血 ----
         w = make(World.W_FISH, World.W_RIFLE);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
-        for (int ty = 22; ty <= 26; ty++)
-            for (int tx = 22; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
+        for (int ty = MapData.H / 2 - 2; ty <= MapData.H / 2 + 2; ty++)
+            for (int tx = MapData.W / 2 - 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
         MapData.rebuildPatches();
         World.P fp = w.byId(1);
         fp.x = 32f; fp.y = 32f;
@@ -409,8 +409,8 @@ public class RoleTest {
         // ---- 大肥鱼：满血泡水攒临时血 ----
         w = make(World.W_FISH, World.W_RIFLE);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
-        for (int ty = 22; ty <= 26; ty++)
-            for (int tx = 22; tx <= 26; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
+        for (int ty = MapData.H / 2 - 2; ty <= MapData.H / 2 + 2; ty++)
+            for (int tx = MapData.W / 2 - 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
         MapData.rebuildPatches();
         World.P fish = w.byId(1);
         fish.x = 32f; fish.y = 32f; fish.hp = 100f; fish.tempHp = 0f;

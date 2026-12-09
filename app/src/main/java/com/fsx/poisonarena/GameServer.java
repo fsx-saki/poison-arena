@@ -30,6 +30,7 @@ public class GameServer implements Session {
         volatile boolean alive = true;
         volatile boolean welcomed;
         int mapVer = -1;          // 观战者已经收到过哪一版地图
+        boolean bin;              // true = 观战走二进制快照（含子弹/技能/特效事件）
 
         void send(byte[] b) {
             try {
@@ -348,8 +349,12 @@ public class GameServer implements Session {
             DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
             DataInputStream f = Proto.readFrame(in);
             int type = f.readUnsignedByte();
-            if (type == Proto.SPEC) {                       // 官网观战：只读快照
-                handleSpec(s, in, out);
+            if (type == Proto.SPEC) {                       // 官网观战：只读 JSON 快照
+                handleSpec(s, in, out, false);
+                return;
+            }
+            if (type == 21) {                               // 官网观战：只读二进制快照（网页全量渲染）
+                handleSpec(s, in, out, true);
                 return;
             }
             if (type != Proto.HELLO) { s.close(); return; }
@@ -419,6 +424,11 @@ public class GameServer implements Session {
                         }
                     }
                     broadcastLobby();
+                } else if (type == Proto.UNSTUCK) {           // 卡进墙里：挪到最近的空地
+                    synchronized (world) {
+                        World.P p = world.byId(c.pid);
+                        if (p != null) world.unstuck(p);
+                    }
                 } else if (type == Proto.INPUT) {
                     Input in2 = new Input();
                     in2.mx = f.readFloat();
@@ -621,8 +631,9 @@ public class GameServer implements Session {
     }
 
     // ----- 官网观战：一行一个 JSON，10Hz -----
-    void handleSpec(Socket s, DataInputStream in, DataOutputStream out) {
+    void handleSpec(Socket s, DataInputStream in, DataOutputStream out, final boolean bin) {
         final Conn c = new Conn();
+        c.bin = bin;
         c.s = s;
         c.in = in;
         c.out = out;
@@ -640,9 +651,22 @@ public class GameServer implements Session {
     void specLoop(Conn c) {
         try {
             while (running && c.alive) {
-                byte[] j = specJson(c).getBytes("UTF-8");
+                byte[] j;
+                if (c.bin) {
+                    final Snap sn = new Snap();
+                    synchronized (world) {
+                        // 地图只在换图时带一次；其余每 100ms 一帧
+                        world.buildSnap(sn, c.mapVer != world.mapVer);
+                        c.mapVer = world.mapVer;
+                    }
+                    j = Proto.frame(Proto.SNAP, new Proto.Body() {
+                        public void write(DataOutputStream d) throws IOException { writeSnap(d, sn); }
+                    });
+                } else {
+                    j = specJson(c).getBytes("UTF-8");
+                }
                 c.out.write(j);
-                c.out.write('\n');
+                if (!c.bin) c.out.write('\n');
                 c.out.flush();
                 sleep(100);
             }

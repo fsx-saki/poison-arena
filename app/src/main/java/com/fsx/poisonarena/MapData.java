@@ -2,11 +2,12 @@ package com.fsx.poisonarena;
 
 /**
  * 方格地图：地面 / 草丛 / 水域 / 障碍各占格子，服务端每局随机生成后下发。
+ * 96×96 格 × 64 = 6144 世界单位（原来 48×48 的四倍面积）。
  * 草丛按连通块编号（patch），同块才互相看得见。
  */
 public final class MapData {
     public static final int TILE = 64;
-    public static final int W = 48, H = 48;
+    public static final int W = 96, H = 96;
     public static final int T_FLOOR = 0, T_GRASS = 1, T_WATER = 2, T_WALL = 3;
 
     public static volatile int ver = -1;

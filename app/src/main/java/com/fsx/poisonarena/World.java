@@ -9,7 +9,7 @@ import java.util.List;
  */
 public class World {
     public static final float HALF = MapData.worldHalf() * 1f;   // 地图半边长（与格子对齐）
-    public static final float START_R = 1000f;      // 初始毒圈半径
+    public static final float START_R = 2000f;      // 初始毒圈半径（地图放大一倍，圈同比）
     public static final float PLAYER_R = 26f;
     public static final float SPEED = 250f;
     public static final float SPEED_SHIELD = 105f;
@@ -194,12 +194,12 @@ public class World {
 
     // 阶段：{等待秒, 收缩秒, 目标半径, 圈外DPS}
     static final float[][] PHASES = {
-            {6f, 20f, 780f, 1.5f},
-            {10f, 17f, 560f, 3f},
-            {9f, 14f, 390f, 5f},
-            {8f, 12f, 250f, 8f},
-            {7f, 10f, 150f, 12f},
-            {6f, 9f, 60f, 18f},
+            {6f, 22f, 1560f, 1.5f},
+            {10f, 19f, 1120f, 3f},
+            {9f, 16f, 780f, 5f},
+            {8f, 13f, 500f, 8f},
+            {7f, 11f, 300f, 12f},
+            {6f, 10f, 120f, 18f},
     };
 
     /** 榴弹：摇杆幅度决定落点距离，落点先警示再炸 */
@@ -350,7 +350,7 @@ public class World {
     public final List<Wv> waves = new ArrayList<>();
     public int state = LOBBY;
     public int mode = MODE_POISON;
-    public float zoneX, zoneY, zoneR = 170f;
+    public float zoneX, zoneY, zoneR = 340f;
     public int scoreA, scoreB;
     public float scorePulse;
     float scoreAccA, scoreAccB;      // 据点：按秒累计，避免 dt*10 四舍五入成 0
@@ -406,11 +406,11 @@ public class World {
         byte[] t = new byte[MapData.W * MapData.H];
 
         // 水域：随机游走挖湖
-        int lakes = 2 + r.nextInt(3);
+        int lakes = 6 + r.nextInt(4);
         for (int i = 0; i < lakes; i++) {
             int x = 4 + r.nextInt(MapData.W - 8);
             int y = 4 + r.nextInt(MapData.H - 8);
-            int n = 55 + r.nextInt(60);
+            int n = 110 + r.nextInt(120);
             for (int k = 0; k < n; k++) {
                 t[y * MapData.W + x] = MapData.T_WATER;
                 int d = r.nextInt(4);
@@ -430,11 +430,11 @@ public class World {
         }
 
         // 草丛：一块一块长出来
-        int patches = 9 + r.nextInt(5);
+        int patches = 38 + r.nextInt(16);
         for (int i = 0; i < patches; i++) {
             int x = 3 + r.nextInt(MapData.W - 6);
             int y = 3 + r.nextInt(MapData.H - 6);
-            int n = 12 + r.nextInt(22);
+            int n = 16 + r.nextInt(34);
             for (int k = 0; k < n; k++) {
                 int idx = y * MapData.W + x;
                 if (t[idx] == MapData.T_FLOOR) t[idx] = MapData.T_GRASS;
@@ -447,7 +447,7 @@ public class World {
         }
 
         // 障碍：矩形块，周围留一格通道，不会把人卡死
-        int walls = 10 + r.nextInt(6);
+        int walls = 44 + r.nextInt(18);
         int made = 0;
         for (int i = 0; i < walls * 30 && made < walls; i++) {
             int bw = 2 + r.nextInt(4);
@@ -455,6 +455,10 @@ public class World {
             int bx = 1 + r.nextInt(MapData.W - bw - 2);
             int by = 1 + r.nextInt(MapData.H - bh - 2);
             boolean ok = true;
+            // 中央（据点圈 / 毒圈终点）留出空地，别把决赛圈变成迷宫
+            float cxc = bx * MapData.TILE + bw * MapData.TILE * 0.5f - World.HALF;
+            float cyc = by * MapData.TILE + bh * MapData.TILE * 0.5f - World.HALF;
+            if (cxc * cxc + cyc * cyc < 430f * 430f) ok = false;
             for (int yy = by - 1; yy <= by + bh && ok; yy++) {
                 for (int xx = bx - 1; xx <= bx + bw && ok; xx++) {
                     if (xx < 0 || yy < 0 || xx >= MapData.W || yy >= MapData.H) continue;
@@ -606,7 +610,7 @@ public class World {
         scoreA = scoreB = 0;
         scoreAccA = scoreAccB = 0f;
         zoneX = zoneY = 0;
-        zoneR = 170f;
+        zoneR = 340f;
         tick = 0;
         cx = cy = 0;
         radius = START_R;
@@ -689,7 +693,7 @@ public class World {
             if (p.bot && !p.picked) p.weapon = (int) (Math.random() * WEAPONS.length);
             p.picked = true;
             float a = (float) (Math.PI * 2 * i / n) + 0.3f;
-            float sr = mode == MODE_CAPTURE ? 300f : START_R * SPAWN_R;
+            float sr = mode == MODE_CAPTURE ? 560f : START_R * SPAWN_R;
             p.x = (float) Math.cos(a) * sr;
             p.y = (float) Math.sin(a) * sr;
             if (mode == MODE_CAPTURE) {
@@ -1908,6 +1912,31 @@ public class World {
         p.x = 180f;
         p.y = 0f;
         p.facing = (float) Math.PI;
+    }
+
+    /** 卡进墙里时把自己挪到最近的空地；站得住就不动（免得被当成闪现用）。 */
+    boolean unstuck(P p) {
+        if (p == null || !p.alive || p.dummy) return false;
+        if (free(p.x, p.y)) return false;
+        for (float rr = 20f; rr <= 420f; rr += 20f) {
+            int steps = 12 + (int) (rr / 20f) * 4;
+            double off = Math.random() * Math.PI * 2;
+            for (int i = 0; i < steps; i++) {
+                double a = off + i * Math.PI * 2 / steps;
+                float x = p.x + (float) Math.cos(a) * rr;
+                float y = p.y + (float) Math.sin(a) * rr;
+                if (x < -HALF + PLAYER_R || x > HALF - PLAYER_R) continue;
+                if (y < -HALF + PLAYER_R || y > HALF - PLAYER_R) continue;
+                if (!free(x, y)) continue;
+                p.x = x;
+                p.y = y;
+                p.dashT = 0f;
+                p.castT = 0f;
+                addEvent(EV_HEAL, p.x, p.y, p.id);
+                return true;
+            }
+        }
+        return false;
     }
 
     void respawn(P p) {

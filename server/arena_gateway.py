@@ -275,14 +275,14 @@ async def bridge_player(reader, writer, room, name):
             pass
 
 
-async def bridge_spec(reader, writer, room):
+async def bridge_spec(reader, writer, room, bin_mode=False):
     try:
         gr, gw = await asyncio.wait_for(
             asyncio.open_connection(GAME_HOST, int(room["port"])), timeout=5)
     except Exception:
         await ws_send(writer, "{\"error\":\"room down\"}", text=True)
         return
-    body = bytes([20])                                        # Proto.SPEC
+    body = bytes([21] if bin_mode else [20])                  # Proto.SPEC / 21=二进制快照
     gw.write(struct.pack(">I", len(body)) + body)
     await gw.drain()
 
@@ -295,6 +295,10 @@ async def bridge_spec(reader, writer, room):
                 chunk = await gr.read(65536)
                 if not chunk:
                     break
+                if bin_mode:                       # 二进制观战：原样转成 WS 二进制帧
+                    state["last"] = time.time()
+                    await ws_send(writer, chunk)
+                    continue
                 buf += chunk
                 while b"\n" in buf:
                     line, buf = buf.split(b"\n", 1)
@@ -418,7 +422,7 @@ async def handle_client(reader, writer):
             if kind == "play":
                 await bridge_player(reader, writer, room, params.get("name", "玩家"))
             else:
-                await bridge_spec(reader, writer, room)
+                await bridge_spec(reader, writer, room, params.get("bin") in ("1", "true"))
             return
 
         if path in ("/arena/api/rooms", "/arena/api/rooms/"):
