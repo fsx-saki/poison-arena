@@ -851,6 +851,13 @@ public class GameServer implements Session {
         d.writeFloat(s.zoneR);
         d.writeByte(s.n);
         for (int i = 0; i < s.n; i++) d.writeShort(s.cap[i]);
+        // 再追加一段：起飞 / 哈基米连击 / 普攻冷却
+        d.writeByte(s.n);
+        for (int i = 0; i < s.n; i++) {
+            d.writeBoolean(s.fly[i]);
+            d.writeByte(s.streak[i]);
+            d.writeFloat(s.fireCd[i]);
+        }
     }
 
     public static void readSnap(DataInputStream d, Snap s) throws IOException {
@@ -969,7 +976,16 @@ public class GameServer implements Session {
             int cn = d.readUnsignedByte();
             for (int i = 0; i < cn && i < s.cap.length; i++) s.cap[i] = d.readShort();
         } catch (java.io.EOFException ignored) {
-            // 老版本服务器不带个人据点分
+        }
+        for (int i = 0; i < s.fly.length; i++) { s.fly[i] = false; s.streak[i] = 0; s.fireCd[i] = 0f; }
+        try {
+            int pn = d.readUnsignedByte();
+            for (int i = 0; i < pn && i < s.fly.length; i++) {
+                s.fly[i] = d.readBoolean();
+                s.streak[i] = d.readByte();
+                s.fireCd[i] = d.readFloat();
+            }
+        } catch (java.io.EOFException ignored) {
         }
         s.recvAt = System.currentTimeMillis();
     }

@@ -53,6 +53,9 @@ public final class Snap {
     public float[] swingT = new float[Proto.MAXP];   // 咸鱼挥砍剩余
     public float[] swingMax = new float[Proto.MAXP];
     public byte[] swingCh = new byte[Proto.MAXP];    // 蓄力比例 0~100
+    public boolean[] fly = new boolean[Proto.MAXP];  // 酱板鸭起飞中（无视地形）
+    public byte[] streak = new byte[Proto.MAXP];     // 哈基米连续命中次数
+    public float[] fireCd = new float[Proto.MAXP];   // 普攻冷却剩余（后摇已取消，只剩射击间隔）
 
     // 地图（只在 hasMap 的帧里有效）
     public int mapVer = -1;

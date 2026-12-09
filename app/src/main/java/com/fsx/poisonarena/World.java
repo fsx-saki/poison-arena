@@ -22,7 +22,7 @@ public class World {
     /** 武器特殊行为 */
     public static final int SP_NONE = 0, SP_LOB = 1, SP_BURN = 2, SP_WAVE = 3, SP_MARK = 4,
             SP_SAUCE = 5, SP_DISARM = 6, SP_SHOUT = 7, SP_HISS = 8,
-            SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12, SP_SLASH = 13;
+            SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12, SP_SLASH = 13, SP_OIL = 14;
 
     /** 梗角色贴图（drawable-nodpi 里的资源名）。奶蛙不在 7~14 的连续段里，用 memeIndex 映射。 */
     public static final String[] MEME_PIC = {
@@ -103,47 +103,47 @@ public class World {
                     0xFFFFE082, true, 0, 0f, SP_NONE, 0f, 0f),
             // 单发：松手开火，一发穿透两个人，射程最远，有瞄准线
             new Weapon("狙击手", "松手打一发 75 伤，能穿两个人，带瞄准线", 1.35f, 75f, 1800f, 1.2f, 5f, 1, 0f, 0f,
-                    0xFF80D8FF, false, 2, 0f, SP_NONE, 0.05f, 0.12f),
+                    0xFF80D8FF, false, 2, 0f, SP_NONE, 0.05f, 0f),
             // 单发霰弹：近距离一梭子，把人轰退
             new Weapon("霰弹手", "松手一枪六颗弹丸，每颗 6 点，把人轰退 34", 0.75f, 6f, 760f, 0.42f, 6f, 6, 0.115f, 0f,
-                    0xFFFFAB91, false, 0, 34f, SP_NONE, 0f, 0.06f),
+                    0xFFFFAB91, false, 0, 34f, SP_NONE, 0f, 0f),
             // 单发榴弹：曲线慢弹，命中炸一片；落点按摇杆幅度算，有预览
             new Weapon("榴弹手", "拖得越远扔得越远，爆炸半径 110", 1.05f, 16f, 560f, 0.85f, 11f, 1, 0f, 115f,
-                    0xFFA5D6A7, false, 0, 16f, SP_LOB, 0.10f, 0.14f),
+                    0xFFA5D6A7, false, 0, 16f, SP_LOB, 0.10f, 0f),
             // 火焰法师：起手 0.22s，火球慢飞，落地留火场
             new Weapon("火焰法师", "起手 0.2 秒再甩火球，12 伤，落地烧一片", 0.95f, 12f, 300f, 0.94f, 10f, 1, 0f, 0f,
-                    0xFFFFB74D, false, 0, 0f, SP_BURN, 0.22f, 0.30f),
+                    0xFFFFB74D, false, 0, 0f, SP_BURN, 0.22f, 0f),
             // 奶蛙：按住蓄力，松手朝一个方向推出一道冲击波
             new Weapon("奶蛙", "按住攒劲，松手朝枪口推一道波，16~29 伤", 1.28f, 20f, 0f, 0f, 0f, 1, 0f, 0f,
-                    0xFFFFE066, false, 0, 0f, SP_WAVE, 0f, 0.12f),
+                    0xFFFFE066, false, 0, 0f, SP_WAVE, 0f, 0f),
             // 老牧师：圣光弹不造成伤害，只叠审判印记，3 层引爆；护盾挡不住光
             new Weapon("老牧师", "圣光不掉血，叠三层印记炸 34，盾挡不住", 0.50f, 0f, 640f, 0.82f, 9f, 1, 0f, 0f,
-                    0xFFFFF59D, false, 0, 0f, SP_MARK, 0.06f, 0.10f),
+                    0xFFFFF59D, false, 0, 0f, SP_MARK, 0.06f, 0f),
             // ---- 梗角色 ----
-            // 酱板鸭：扔出去砸 14，落点留一滩酱，踩上去走不动；第一次死了会爬起来
-            new Weapon("酱板鸭", "扔出去砸 14，地上留滩酱，踩上去走不动", 1.25f, 14f, 0f, 0f, 0f, 1, 0f, 62f,
-                    0xFFB0683C, false, 0, 0f, SP_SAUCE, 0.10f, 0.14f),
-            // 蒜鸟：蒜头弹不打血，命中缴械两秒；身边敌人开枪变慢
-            new Weapon("蒜鸟", "蒜头弹不打血，中了缴械两秒，身边人开枪变慢", 0.95f, 6f, 760f, 0.60f, 9f, 1, 0f, 0f,
-                    0xFFB7DF6A, false, 0, 0f, SP_DISARM, 0.06f, 0.10f),
-            // 大狗叫：汪一声扇形，连中三次下一声变爆发
-            new Weapon("大狗叫", "汪一声扇形 12，连中三次下一声更狠", 0.95f, 12f, 0f, 0f, 0f, 1, 0f, 170f,
-                    0xFFE0B060, false, 0, 70f, SP_SHOUT, 0.12f, 0.16f),
-            // 哈基米：贴脸哈气，每哈一次往后弹；哈三下解锁炸毛
-            new Weapon("哈基米", "贴脸哈气 4 伤，哈三下炸毛", 0.32f, 4f, 900f, 0.16f, 10f, 1, 0f, 0f,
+            // 酱板鸭：朝准星喷一道油，穿人、减速；技能起飞三秒无视地形
+            new Weapon("酱板鸭", "朝准星喷油，穿人减速；技能起飞三秒", 0.55f, 5f, 820f, 0.50f, 10f, 1, 0f, 0f,
+                    0xFFB0683C, false, 99, 0f, SP_OIL, 0.04f, 0f),
+            // 蒜鸟：蒜头弹不打血，命中缴械一秒；身边敌人开枪变慢
+            new Weapon("蒜鸟", "蒜头弹不打血，中了缴械一秒，身边人开枪变慢", 0.95f, 6f, 760f, 0.60f, 9f, 1, 0f, 0f,
+                    0xFFB7DF6A, false, 0, 0f, SP_DISARM, 0.06f, 0f),
+            // 大狗叫：按住蓄力，松手汪一声扇形，蓄得越久范围越大
+            new Weapon("大狗叫", "按住蓄力，松手汪一声，越蓄范围越大", 0.95f, 12f, 0f, 0f, 0f, 1, 0f, 170f,
+                    0xFFE0B060, false, 0, 70f, SP_SHOUT, 0f, 0f),
+            // 哈基米：贴脸哈气，连续命中越哈越疼；哈三下解锁炸毛
+            new Weapon("哈基米", "贴脸哈气 4 伤，连中越哈越疼", 0.32f, 4f, 900f, 0.16f, 10f, 1, 0f, 0f,
                     0xFFE8B26A, true, 0, 0f, SP_HISS, 0f, 0f),
             // 叮咚鸡：两发并排音波；每 6 秒鸣笛，草丛里的人也藏不住
             new Weapon("叮咚鸡", "两发并排音波各 5，每 6 秒鸣笛照出草丛", 0.55f, 5f, 700f, 0.46f, 9f, 2, 0f, 0f,
                     0xFFFFF0A0, true, 0, 0f, SP_TWIN, 0f, 0f),
             // 坤坤：扔篮球，撞墙反弹两次，越弹越疼
             new Weapon("坤坤", "扔篮球，撞墙反弹两次，越弹越疼", 0.70f, 12f, 520f, 1.55f, 13f, 1, 0f, 0f,
-                    0xFFF2A03C, false, 0, 0f, SP_BALL, 0.06f, 0.10f),
-            // 咕咕嘎嘎：滑铲过去撞人，谁打它谁眼前一黑
-            new Weapon("咕咕嘎嘎", "滑过去撞人 8 伤带减速，打它的人会眼前一黑", 1.20f, 8f, 0f, 0f, 0f, 1, 0f, 0f,
-                    0xFF9FD8E8, false, 0, 40f, SP_DASH, 0.10f, 0.22f),
-            // 大肥鱼：抡咸鱼近身斩，后摇长；满血泡水里能攒临时血
-            new Weapon("大肥鱼", "抡咸鱼近身斩，后摇长；满血泡水攒临时血", 0.85f, 16f, 0f, 0f, 0f, 1, 0f, 0f,
-                    0xFF7EA6E0, false, 0, 95f, SP_SLASH, 0.16f, 0.34f),
+                    0xFFF2A03C, false, 0, 0f, SP_BALL, 0.06f, 0f),
+            // 咕咕嘎嘎：滑铲过去撞人，撞到就晕，谁打它谁眼前一黑
+            new Weapon("咕咕嘎嘎", "滑过去撞人 8 伤带眩晕，打它的人会眼前一黑", 1.20f, 8f, 0f, 0f, 0f, 1, 0f, 0f,
+                    0xFF9FD8E8, false, 0, 40f, SP_DASH, 0.10f, 0f),
+            // 大肥鱼：抡咸鱼近身斩；满血泡水里能攒临时血，血越厚越大只
+            new Weapon("大肥鱼", "抡咸鱼近身斩；满血泡水攒临时血", 0.85f, 16f, 0f, 0f, 0f, 1, 0f, 0f,
+                    0xFF7EA6E0, false, 0, 95f, SP_SLASH, 0.16f, 0f),
     };
 
     /** 召唤师技能：0 无敌盾 1 闪现 2 治疗 3 眩晕 */
@@ -236,6 +236,9 @@ public class World {
         public float deathT;
         public float poisonAcc;
         public float hurtT;          // 距上次挨打过了多久（呼吸回血用）
+        public float flyT;           // 酱板鸭起飞剩余秒（无视地形 + 加速）
+        public int hitStreak;        // 哈基米连续命中次数
+        public float hitStreakT;     // 距上次命中的时间，>0.5s 断连
 
         // bot 内部
         public float botT, botShieldT, botStrafe = 1f, botErr;
@@ -882,6 +885,13 @@ public class World {
         if (p.comboT <= 0f && p.combo > 0) p.combo = 0;
         int wid = Math.abs(p.weapon) % WEAPONS.length;
 
+        if (p.flyT > 0f) {
+            p.flyT -= dt;
+            if (p.flyT <= 0f) {
+                p.flyT = 0f;
+                if (!free(p.x, p.y)) unstuck(p);    // 落在墙里就挪到最近的空地
+            }
+        }
         if (p.stun > 0f) {
             p.stun = Math.max(0f, p.stun - dt);
             p.in.mx = 0;
@@ -988,10 +998,12 @@ public class World {
         if (p.boostT > 0f) sp *= 1.25f;                    // 上岸冲刺
         if (p.castT > 0f) sp *= 0.55f;
         if (p.charge > 0.15f) sp *= 0.7f;
+        boolean flying = p.flyT > 0f;
+        if (flying) sp *= 1.45f;                            // 起飞：又快又能穿墙
         float nx = p.x + mx * sp * dt;
         float ny = p.y + my * sp * dt;
 
-        if (!free(nx, p.y)) {
+        if (!flying && !free(nx, p.y)) {
             if (free(nx, ny)) {
                 nx = p.x;
             } else if (free(p.x, ny)) {
@@ -1027,11 +1039,21 @@ public class World {
             p.in.skill = 0;
         }
 
-        if (w.special == SP_SLASH) {
+        if (w.special == SP_SHOUT) {
+            if (canFire) {
+                p.charge = Math.min(CHARGE_MAX, p.charge + dt);
+                if (p.charge > 0.3f) p.revealT = Math.max(p.revealT, 0.25f);
+            } else if (p.charge > 0.03f && (!p.bot || p.fireCd <= 0f)) {
+                doShout(p, w, p.charge);
+                p.charge = 0f;
+            } else if (p.charge > 0f) {
+                p.charge = Math.max(0f, p.charge - dt * 2.5f);
+            }
+        } else if (w.special == SP_SLASH) {
             if (canFire) {
                 p.charge = Math.min(CHARGE_MAX, p.charge + dt);
                 if (p.charge > 0.4f) p.revealT = Math.max(p.revealT, 0.25f);
-            } else if (p.charge > 0.05f && p.fireCd <= 0f) {
+            } else if (p.charge > 0.05f && (!p.bot || p.fireCd <= 0f)) {
                 doSlash(p, w, Math.min(1f, p.charge / CHARGE_MAX));
                 p.charge = 0f;
             } else if (p.charge > 0f) {
@@ -1041,7 +1063,7 @@ public class World {
             if (canFire) {
                 p.charge = Math.min(CHARGE_MAX, p.charge + dt);
                 if (p.charge > 0.5f) p.revealT = Math.max(p.revealT, 0.3f);
-            } else if (p.charge > 0.10f && p.fireCd <= 0f) {
+            } else if (p.charge > 0.03f && (!p.bot || p.fireCd <= 0f)) {
                 releaseWave(p, w, p.charge);
                 p.charge = 0f;
                 p.fireCd = w.cd + w.recover;
@@ -1049,10 +1071,11 @@ public class World {
             } else if (p.charge > 0f) {
                 p.charge = Math.max(0f, p.charge - dt * 2.5f);
             }
-        } else if (canFire && p.fireCd <= 0f && p.castT <= 0f) {
-            if (w.special == SP_SHOUT) {
-                doShout(p, w);
-            } else if (w.special == SP_DASH) {
+        } else if (p.castT <= 0f
+                && (p.bot || w.auto ? canFire : (canFire && !p.firePrev))  // 玩家单发：松手那一下必发
+                && ((p.bot || w.auto) ? p.fireCd <= 0f : true)) {
+            // 机器人一直按着开火，必须靠射击间隔控速，不能让它无限连发
+            if (w.special == SP_DASH) {
                 startDash(p, w);
             } else if (w.special == SP_HISS) {
                 doHiss(p, w);
@@ -1072,6 +1095,8 @@ public class World {
             }
         }
         p.firePrev = p.in.fire;
+
+        p.hitStreakT += dt;
 
         // 呼吸回血：脱战 2 秒后慢慢回（木桩不回）
         p.hurtT += dt;
@@ -1236,6 +1261,11 @@ public class World {
                 break;
         }
 
+        if (s.has(Skill.E_FLY)) {
+            p.flyT = Math.max(p.flyT, s.flyT);
+            p.stun = 0f;
+            addEvent(EV_VFX, p.x, p.y, Fx.pack(Fx.STAR, 1.1f));
+        }
         if (s.has(Skill.E_HEAL) && s.heal > 0f) {
             p.hp = Math.min(100f, p.hp + s.heal);
             addEvent(EV_HEAL, p.x, p.y, p.id);
@@ -1315,10 +1345,12 @@ public class World {
     }
 
     /** 大狗叫：正面扇形吼，连中三次下一声变爆发 */
-    void doShout(P p, Weapon w) {
+    void doShout(P p, Weapon w, float charge) {
+        float r = Math.max(0f, Math.min(1f, charge / CHARGE_MAX));
         boolean big = p.combo >= 3;
         if (big) p.combo = 0;
-        float radius = big ? 280f : w.aoeR;
+        // 蓄得越久，扇形越大（170 → 357），连击爆发那声固定 280
+        float radius = (big ? 280f : w.aoeR) * (1f + 1.1f * r);
         float dmg = big ? 24f : w.dmg;
         float kb = big ? 220f : w.knock;
         p.fireCd = (big ? 1.15f : w.cd + w.recover) * fireMul(p);
@@ -1403,8 +1435,7 @@ public class World {
     /** 大肥鱼：前方扇形咸鱼斩 */
     void doSlash(P p, Weapon w, float r) {
         attackStep(p, 38f);          // 抡的同时朝摇杆方向挪半步，够得着人
-        // 蓄力越久，后摇越长
-        p.fireCd = (0.55f + 0.35f * r) * fireMul(p);
+        p.fireCd = w.cd * fireMul(p);           // 后摇取消，只留挥砍后的攻击间隔
         p.castMax = 0f;
         p.revealT = REVEAL_T;
         p.fishCalm = 1.6f;
@@ -1781,10 +1812,30 @@ public class World {
                     damage(p, b.dmg, b.owner, p.x, p.y, false);
                     burnAt(p.x, p.y, b.owner);
                 } else if (b.special == SP_DISARM) {
-                    // 蒜鸟：不掉血，只让他两秒开不了枪
-                    p.disarmT = Math.max(p.disarmT, 2f);
+                    // 蒜鸟：不掉血，只让他一秒开不了枪
+                    p.disarmT = Math.max(p.disarmT, 1f);
                     p.castT = 0f;
                     addEvent(EV_STUN, p.x, p.y, p.id);
+                } else if (b.special == SP_OIL) {
+                    // 酱板鸭的油：伤害不高，但踩上就黏
+                    damage(p, b.dmg, b.owner, b.x, b.y, false);
+                    p.slowT = Math.max(p.slowT, 2.4f);
+                    addEvent(EV_STUN, p.x, p.y, p.id);
+                    b.hitMask |= 1 << (p.id & 31);
+                    consumed = false;              // 穿人不减速地继续飞
+                    continue;
+                } else if (b.special == SP_HISS) {
+                    // 哈基米：0.5 秒内连中越哈越疼
+                    P owner = byId(b.owner);
+                    float mul = 1f;
+                    if (owner != null) {
+                        owner.hitStreak = owner.hitStreakT <= 0.5f
+                                ? Math.min(5, owner.hitStreak + 1) : 1;
+                        owner.hitStreakT = 0f;
+                        mul = 1f + 0.5f * (owner.hitStreak - 1);
+                    }
+                    damage(p, b.dmg * mul, b.owner, b.x, b.y, false);
+                    b.hitMask |= 1 << (p.id & 31);   // 哈气只打一个人
                 } else if (b.special == SP_MARK) {
                     // 圣光弹不造成伤害，只叠印记（也不吃盾）
                     addMark(p, b.owner);
@@ -2318,7 +2369,7 @@ public class World {
                 }
                 p.in.ax = (float) Math.cos(a) * mag;
                 p.in.ay = (float) Math.sin(a) * mag;
-                if (wp.special == SP_WAVE || wp.special == SP_SLASH) {
+                if (wp.special == SP_WAVE || wp.special == SP_SLASH || wp.special == SP_SHOUT) {
                     // 蓄力类：攒到差不多就松手，别一直按着（否则永远不会出手）
                     float want2 = wp.special == SP_WAVE ? 0.75f : CHARGE_MAX * 0.9f;
                     p.in.fire = p.charge < want2;
@@ -2494,6 +2545,7 @@ public class World {
             s.dmg[i] = p.dmg;
             s.kills[i] = p.kills;
             s.cap[i] = (short) Math.min(32767, p.capScore);
+            s.fly[i] = p.flyT > 0f;
             s.color[i] = p.color;
             s.weapon[i] = p.weapon;
             s.reveal[i] = p.revealT > 0f;
@@ -2516,6 +2568,8 @@ public class World {
             s.swingCh[i] = (byte) Math.round(Math.min(1f, p.swingCharge) * 100f);
             s.team[i] = (byte) p.team;
             s.dummy[i] = p.dummy;
+            s.streak[i] = (byte) Math.min(6, p.hitStreak);
+            s.fireCd[i] = Math.max(0f, p.fireCd);
         }
         s.nW = Math.min(waves.size(), Snap.MAXW);
         for (int i = 0; i < s.nW; i++) {

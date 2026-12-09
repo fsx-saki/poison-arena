@@ -243,20 +243,39 @@ public class RoleTest {
         check("奶蛙推波暴露自己", f1.revealT > 0.4f, "revealT=" + f1.revealT);
 
         // ================= 梗角色 =================
-        // ---- 酱板鸭：砸中留酱，踩上去变慢 ----
+        // ---- 酱板鸭：喷油穿人、低伤减速；技能起飞三秒 ----
         w = make(World.W_SAUCE, World.W_RIFLE);
-        w.byId(2).x = 520f;
+        w.addPlayer(3, "C", false);
+        World.P c3 = w.byId(3);
+        c3.weapon = World.W_RIFLE;
+        c3.bot = false;
+        c3.x = 300f; c3.y = 0f; c3.hp = 100f;
+        c3.alive = true; c3.reviveT = 0f; c3.respawnT = 0f;
+        w.byId(2).x = 200f;
         before = w.byId(2).hp;
-        shoot(w, 0.25f, 0.0f);
-        idle(w, 1.4f);
+        float before3 = c3.hp;
+        shoot(w, 0.2f, 0.4f);
         dmg = before - w.byId(2).hp;
-        check("酱板鸭砸中", dmg > 10f && dmg < 20f, "掉了 " + dmg);
-        check("酱板鸭留下酱汁", w.fires.size() >= 1 && w.fires.get(0).kind == 1,
-                "fires=" + w.fires.size());
-        w.byId(2).x = w.fires.get(0).x;
-        w.byId(2).y = w.fires.get(0).y;
+        check("酱板鸭喷油命中", dmg > 3f && dmg < 8f, "掉了 " + dmg);
+        check("油不被敌人挡住", before3 - c3.hp > 3f, "后面那个掉了 " + (before3 - c3.hp));
+        check("油喷到会减速", w.byId(2).slowT > 1f, "slowT=" + w.byId(2).slowT);
+
+        // 起飞：三秒，期间无视地形
+        w = make(World.W_SAUCE, World.W_RIFLE);
+        w.byId(1).skillCd = 0f;
+        w.byId(1).in.skill = 1;
         idle(w, 0.1f);
-        check("踩酱汁被减速", w.byId(2).slowT > 0.05f, "slowT=" + w.byId(2).slowT);
+        check("起飞三秒", w.byId(1).flyT > 2.5f, "flyT=" + w.byId(1).flyT);
+        int wx = MapData.W / 2 + 2, wy = MapData.H / 2;
+        for (int ty = wy - 3; ty <= wy + 3; ty++) MapData.tile[ty * MapData.W + wx] = MapData.T_WALL;
+        MapData.rebuildPatches();
+        w.byId(1).x = wx * MapData.TILE - World.HALF - 40f;
+        w.byId(1).y = wy * MapData.TILE - World.HALF + 32f;
+        float fxx = w.byId(1).x;
+        w.byId(1).in.mx = 1f;
+        w.byId(1).in.my = 0f;
+        idle(w, 0.5f);
+        check("起飞能穿墙", w.byId(1).x > fxx + 60f, "x " + fxx + " -> " + w.byId(1).x);
 
         // ---- 酱板鸭：第一次倒下能爬起来，第二次才真死 ----
         w = make(World.W_RIFLE, World.W_SAUCE);
@@ -274,7 +293,8 @@ public class RoleTest {
         before = w.byId(2).hp;
         shoot(w, 0.2f, 0.5f);
         check("蒜鸟不掉血", Math.abs(before - w.byId(2).hp) < 0.5f, "掉了 " + (before - w.byId(2).hp));
-        check("蒜鸟缴械", w.byId(2).disarmT > 1.5f, "disarmT=" + w.byId(2).disarmT);
+        check("蒜鸟缴械 1 秒", w.byId(2).disarmT > 0.3f && w.byId(2).disarmT <= 1.05f,
+                "disarmT=" + w.byId(2).disarmT);
         w.byId(2).disarmT = 2f;
         w.byId(2).in.fire = true;
         w.byId(2).in.ax = -1f;
@@ -394,7 +414,8 @@ public class RoleTest {
         idle(w, 1.4f);
         dmg = before - w.byId(2).hp;
         check("大肥鱼咸鱼斩命中", dmg > 12f, "掉了 " + dmg);
-        check("咸鱼斩后摇长", cdAfterSlash > 0.3f, "fireCd=" + cdAfterSlash);
+        check("咸鱼斩后摇取消，只剩攻击间隔", cdAfterSlash > 0.1f && cdAfterSlash <= 0.9f,
+                "fireCd=" + cdAfterSlash);
 
         // ---- 大肥鱼：背身斩不到 ----
         w = make(World.W_FISH, World.W_RIFLE);
@@ -715,18 +736,6 @@ public class RoleTest {
         shoot(w, 0.2f, 0.2f);
         check("滑铲撞人带晕", w.byId(2).stun > 0.3f, "stun=" + w.byId(2).stun);
 
-        // ---- 酱板鸭能贴脸扔（不再受 LOB_MIN 限制）----
-        w = make(World.W_SAUCE, World.W_RIFLE);
-        w.byId(2).x = 900f;
-        World.P sp = w.byId(1);
-        sp.in.ax = 0.3f;
-        sp.in.fire = true;
-        for (int i = 0; i < 8 && w.lobs.isEmpty(); i++) { sp.inAge = 0f; w.update(0.0333f); }
-        sp.in.fire = false;
-        float lobD = w.lobs.isEmpty() ? -1f
-                : (float) Math.hypot(w.lobs.get(0).tx - sp.x, w.lobs.get(0).ty - sp.y);
-        check("酱板鸭能贴脸扔", lobD > 0f && lobD < 260f, "落点 " + lobD);
-
         // ---- 篮球掉进墙里不再无限反弹 ----
         w = make(World.W_BALL, World.W_RIFLE);
         w.byId(2).x = 900f;
@@ -753,9 +762,116 @@ public class RoleTest {
         dp.in.ax = 1f; dp.in.ay = 0f; dp.in.fire = true;
         dp.inAge = 0f;
         w.update(0.0333f);
-        dp.in.mx = 0f; dp.in.my = 0f; dp.in.fire = false;
+        dp.in.fire = false;          // 松手放吼，摇杆还推着
+        dp.inAge = 0f;
+        w.update(0.0333f);
+        dp.in.mx = 0f; dp.in.my = 0f;
         idle(w, 0.2f);
         check("大狗叫吼完往前压", dp.x > dx0 + 30f, "x=" + dp.x);
+
+        // ---- 普攻后摇已取消，只剩射击间隔 ----
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        w.byId(2).x = 900f;
+        World.P rp = w.byId(1);
+        rp.in.fire = true; rp.in.ax = 1f; rp.in.ay = 0f;
+        rp.inAge = 0f;
+        w.update(0.0333f);
+        check("普攻没有后摇，只剩射击间隔", rp.fireCd > 0.1f && rp.fireCd <= 0.25f,
+                "fireCd=" + rp.fireCd);
+        rp.in.fire = false;
+
+        // ---- 哈基米：0.5 秒内连续命中越哈越疼 ----
+        w = make(World.W_HAJIMI, World.W_RIFLE);
+        float[] hd = new float[3];
+        for (int k = 0; k < 3; k++) {
+            w.byId(1).x = 0f;
+            w.byId(1).y = 0f;
+            w.byId(2).x = 60f;
+            w.byId(2).y = 0f;
+            w.byId(2).hp = 100f;
+            w.byId(2).slowT = 0f;
+            float b4 = w.byId(2).hp;
+            World.P h = w.byId(1);
+            h.facing = 0f;
+            h.in.fire = true; h.in.ax = 1f; h.in.ay = 0f;
+            for (int i = 0; i < 6; i++) { h.inAge = 0f; w.update(0.0333f); }
+            h.in.fire = false; h.in.ax = 0f; h.in.ay = 0f;
+            for (int i = 0; i < 6; i++) { h.inAge = 0f; w.update(0.0333f); }
+            hd[k] = b4 - w.byId(2).hp;
+        }
+        check("哈基米连中越打越疼", hd[0] > 3f && hd[1] > hd[0] && hd[2] > hd[1],
+                "三下 " + hd[0] + " / " + hd[1] + " / " + hd[2]);
+
+        // ---- 大狗叫：蓄得越久扇面越大 ----
+        w = make(World.W_DOGE, World.W_RIFLE);
+        w.byId(2).x = 300f;
+        before = w.byId(2).hp;
+        shoot(w, 0.05f, 0.4f);
+        check("短按够不着远处", Math.abs(before - w.byId(2).hp) < 0.5f,
+                "掉了 " + (before - w.byId(2).hp));
+        idle(w, 1.2f);
+        w.byId(2).x = 300f;
+        before = w.byId(2).hp;
+        shoot(w, 1.1f, 0.4f);
+        check("蓄满扇面变大叫得到", before - w.byId(2).hp > 8f,
+                "掉了 " + (before - w.byId(2).hp));
+
+        // ---- 玩家单发：连着两次松手，两次都一定打得出去 ----
+        w = make(World.W_SNIPER, World.W_RIFLE);
+        w.byId(2).x = 700f;
+        w.byId(2).hp = 300f;           // 血加厚一点，才分得清打了几发
+        World.P snp = w.byId(1);
+        snp.facing = 0f;
+        for (int t = 0; t < 2; t++) {
+            snp.in.fire = true; snp.in.ax = 1f; snp.in.ay = 0f;
+            snp.inAge = 0f;
+            w.update(0.0333f);
+            snp.in.fire = false; snp.in.ax = 0f; snp.in.ay = 0f;
+            snp.inAge = 0f;
+            w.update(0.0333f);
+            idle(w, 0.12f);          // 两次松手间隔远小于 1.35s 的射击间隔
+        }
+        idle(w, 0.8f);               // 等子弹飞到
+        check("单发连着松手两次都能开火", 300f - w.byId(2).hp >= 140f,
+                "总共掉了 " + (300f - w.byId(2).hp));
+
+        // ---- 机器人不能靠这个漏洞无限连发 ----
+        World bw = new World();
+        bw.mode = World.MODE_POISON;
+        bw.reset();
+        bw.addPlayer(1, "BOT", true);
+        bw.addPlayer(2, "STOP", false);
+        bw.enterSelect();
+        bw.byId(1).weapon = World.W_SNIPER;
+        bw.byId(1).picked = true;
+        bw.byId(2).weapon = World.W_RIFLE;
+        bw.byId(2).picked = true;
+        bw.startMatch();
+        for (int i = 0; i < 300 && bw.state != World.PLAYING; i++) bw.update(0.0333f);
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        MapData.rebuildPatches();
+        bw.byId(1).x = -90f; bw.byId(1).y = 0f;
+        bw.byId(2).x = 90f; bw.byId(2).y = 0f;
+        bw.byId(2).bot = false;
+        bw.byId(2).in.clear();
+        // 盯着 fireCd 的跳变来数「真的开了几枪」：每开一枪它会跳到 1.4 左右。
+        // 如果机器人能靠连按绕过间隔，两次跳变之间会短得离谱。
+        boolean botFired = false, tooFast = false;
+        float prevCd = 0f, since = 99f;
+        for (int i = 0; i < 300; i++) {
+            bw.update(0.0333f);
+            float cd = bw.byId(1).fireCd;
+            if (cd - prevCd > 0.6f) {              // 这一帧刚开火
+                if (botFired && since < 1.0f) tooFast = true;
+                botFired = true;
+                since = 0f;
+            }
+            prevCd = cd;
+            since += 0.0333f;
+        }
+        check("机器人狙击会开火", botFired, "10 秒内开过枪=" + botFired);
+        check("机器人狙击仍受射击间隔限制", botFired && !tooFast,
+                tooFast ? "有两次开火间隔 < 1s" : "间隔正常");
 
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);

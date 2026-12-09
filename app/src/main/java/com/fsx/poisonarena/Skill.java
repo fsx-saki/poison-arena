@@ -35,6 +35,7 @@ public final class Skill {
     public static final int E_REVEAL = 128;
     public static final int E_INTERRUPT = 256;
     public static final int E_ZONE = 512;
+    public static final int E_FLY = 1024;
 
     public final int role;            // 角色 id（World.W_*）
     public final String name, desc;
@@ -58,7 +59,7 @@ public final class Skill {
     public final int bulletSpecial;   // World.SP_*
 
     // 附加数值
-    public final float heal, slowT, revealT, zoneR, zoneT, zoneSlow, dashT;
+    public final float heal, slowT, revealT, zoneR, zoneT, zoneSlow, dashT, flyT;
     public final int mark, stunT01, disarmT01;
 
     private Skill(Builder b) {
@@ -70,7 +71,7 @@ public final class Skill {
         pierce = b.pierce; bounce = b.bounce; bulletSpecial = b.bulletSpecial;
         heal = b.heal; slowT = b.slowT; revealT = b.revealT;
         zoneR = b.zoneR; zoneT = b.zoneT; zoneSlow = b.zoneSlow;
-        mark = b.mark; stunT01 = b.stunT01; disarmT01 = b.disarmT01; dashT = b.dashT;
+        mark = b.mark; stunT01 = b.stunT01; disarmT01 = b.disarmT01; dashT = b.dashT; flyT = b.flyT;
     }
 
     public boolean has(int effect) {
@@ -94,6 +95,7 @@ public final class Skill {
         float spread = 0f, speed = 900f, life = 1f, radius = 5f;
         int pierce = 0, bounce = 0, bulletSpecial = World.SP_NONE;
         float heal = 0f, slowT = 0f, revealT = 0f, zoneR = 0f, zoneT = 0f, zoneSlow = 1f, dashT = 0f;
+        float flyT = 0f;
         int mark = 0, stunT01 = 0, disarmT01 = 0;
 
         public Builder(int role, String name, String desc, float cd) {
@@ -132,6 +134,7 @@ public final class Skill {
         public Builder disarm(float v) { disarmT01 = Math.round(v * 100f); effects |= E_DISARM; return this; }
         public Builder interrupt() { effects |= E_INTERRUPT; return this; }
         public Builder dash(float t) { dashT = t; return this; }
+        public Builder fly(float t) { flyT = t; effects |= E_FLY; return this; }
 
         public Skill build() { return new Skill(this); }
     }

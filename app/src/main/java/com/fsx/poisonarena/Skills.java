@@ -50,15 +50,14 @@ public final class Skills {
                     .mode(Skill.MODE_AREA).shape(Skill.SHAPE_SELF)
                     .range(260f).mark(2).vfx(Fx.RING).recover(0.30f)
                     .build(),
-            new Skill.Builder(World.W_SAUCE, "鸭油", "鸭油四溅，留一片酱", 11f)
+            new Skill.Builder(World.W_SAUCE, "起飞", "三秒无视地形加速飞行，落地前随便喷油", 11f)
                     .mode(Skill.MODE_AREA).shape(Skill.SHAPE_SELF)
-                    .range(200f).dmg(12f).zone(200f, 3f).zoneSlow(0.62f)
-                    .vfx(Fx.SMOKE).recover(0.25f)
+                    .fly(3f).vfx(Fx.SMOKE).recover(0.15f)
                     .build(),
             new Skill.Builder(World.W_GARLIC, "蒜雾", "八个方向撒缴械蒜头", 13f)
                     .mode(Skill.MODE_PROJECTILE).shape(Skill.SHAPE_RADIAL)
                     .shots(8).spread((float) (Math.PI / 4)).speed(900f).life(0.6f).radius(10f)
-                    .disarm(2f).bullet(World.SP_DISARM).vfx(Fx.SMOKE).recover(0.22f)
+                    .disarm(1f).bullet(World.SP_DISARM).vfx(Fx.SMOKE).recover(0.22f)
                     .build(),
             // ---------- 梗角色 ----------
             new Skill.Builder(World.W_DOGE, "狂吠", "不管连击，直接来一发爆发吼", 12f)
