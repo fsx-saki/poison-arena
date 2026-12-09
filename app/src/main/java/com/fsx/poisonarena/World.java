@@ -369,7 +369,7 @@ public class World {
     /** 叮咚鸡的虚影（每只 5 秒，每人最多 5 只） */
     public final List<Ph> phantoms = new ArrayList<>();
     public static final int PH_MAX = 5;
-    public static final float PH_LIFE = 5f, PH_CD = 1f;
+    public static final float PH_LIFE = 5f, PH_CD = 0.5f;
     public final List<F> fires = new ArrayList<>();
     public final List<Wv> waves = new ArrayList<>();
     public int state = LOBBY;
@@ -1280,6 +1280,15 @@ public class World {
                 break;
         }
 
+        if (s.role == World.W_PING) {
+            // 长鸣：照到几个敌人，就立刻多出几只虚影（不看冷却，仍受 5 只上限）
+            int hitN = 0;
+            for (P q : players) {
+                if (!q.alive || q.id == p.id) continue;
+                if (dist(q.x, q.y, p.x, p.y) <= s.range) hitN++;
+            }
+            for (int i = 0; i < hitN; i++) summonPhantom(p, true);
+        }
         if (s.has(Skill.E_FLY)) {
             p.flyT = Math.max(p.flyT, s.flyT);
             p.stun = 0f;
@@ -1975,9 +1984,12 @@ public class World {
     }
 
     /** 击退：只推位置，撞到箱子会被挡住 */
-    /** 叮咚鸡命中后召唤虚影：1 秒最多一只，同时最多 5 只 */
-    void summonPhantom(P ow) {
-        if (ow.phantomCd > 0f) return;
+    /** 叮咚鸡命中后召唤虚影：0.5 秒最多一只，同时最多 5 只 */
+    void summonPhantom(P ow) { summonPhantom(ow, false); }
+
+    /** force = 不等冷却（长鸣这种一次性结算用） */
+    void summonPhantom(P ow, boolean force) {
+        if (!force && ow.phantomCd > 0f) return;
         int mine = 0;
         for (Ph ph : phantoms) if (ph.owner == ow.id) mine++;
         if (mine >= PH_MAX) return;
@@ -2015,19 +2027,25 @@ public class World {
                 ph.x = nx;
                 ph.y = ny;
             }
-            // 一起普攻
+            // 一起普攻：方向跟主人摇杆（朝向）一致，不再自己转头索敌
             ph.fireCd -= dt;
             if (ph.fireCd > 0f) continue;
-            P tgt = null;
-            float bd = 520f;
+            boolean hasTarget = false;
             for (P q : players) {
                 if (!q.alive || q.id == ph.owner) continue;
-                float d = dist(q.x, q.y, ph.x, ph.y);
-                if (d < bd) { bd = d; tgt = q; }
+                float dx = q.x - ph.x, dy = q.y - ph.y;
+                float d = (float) Math.sqrt(dx * dx + dy * dy);
+                if (d > 520f) continue;
+                if (d > 1f) {
+                    float dot = (dx * (float) Math.cos(ow.facing) + dy * (float) Math.sin(ow.facing)) / d;
+                    if (dot < 0.5f) continue;          // 只打正面 ±60°
+                }
+                hasTarget = true;
+                break;
             }
-            if (tgt == null) continue;
+            if (!hasTarget) continue;
             ph.fireCd = 0.8f;
-            float a = (float) Math.atan2(tgt.y - ph.y, tgt.x - ph.x);
+            float a = ow.facing;                        // 跟摇杆同向
             B b = new B();
             b.x = ph.x + (float) Math.cos(a) * 14f;
             b.y = ph.y + (float) Math.sin(a) * 14f;
@@ -2037,7 +2055,7 @@ public class World {
             b.r = 7f;
             b.dmg = 3f;
             b.kind = W_PING;
-            b.special = SP_NONE;      // 虚影的音波不再召唤虚影
+            b.special = SP_TWIN;      // 虚影打中的也算命中，也会再召一只（受 5 只上限约束）
             b.owner = ph.owner;
             b.alive = true;
             if (bullets.size() < Proto.MAXB) bullets.add(b);

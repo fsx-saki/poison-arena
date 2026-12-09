@@ -897,8 +897,12 @@ public class RoleTest {
         shoot(w, 0.2f, 0.5f);
         check("叮咚鸡命中召唤虚影", w.phantoms.size() >= 1, "虚影=" + w.phantoms.size());
         int pn0 = w.phantoms.size();
-        shoot(w, 0.2f, 0.5f);
-        check("虚影 1 秒冷却", w.phantoms.size() == pn0, "虚影=" + w.phantoms.size());
+        w.byId(1).phantomCd = 0.4f;
+        w.summonPhantom(w.byId(1));
+        check("虚影 0.5 秒冷却", w.phantoms.size() == pn0, "虚影=" + w.phantoms.size());
+        idle(w, 0.55f);
+        w.summonPhantom(w.byId(1));
+        check("冷却好了能再召一只", w.phantoms.size() == pn0 + 1, "虚影=" + w.phantoms.size());
 
         // 虚影会自己打人
         w.byId(1).x = 0f;
@@ -910,6 +914,35 @@ public class RoleTest {
         w.byId(1).in.clear();
         idle(w, 1.6f);
         check("虚影会跟着一起普攻", w.byId(2).hp < 100f, "hp=" + w.byId(2).hp);
+
+        // 长鸣：照到几个敌人就立刻多几只
+        w = make(World.W_PING, World.W_RIFLE);
+        World.P pgn = w.byId(1);
+        pgn.x = 0f;
+        pgn.y = 0f;
+        w.byId(2).x = 200f;
+        w.addPlayer(3, "C", false);
+        World.P c4 = w.byId(3);
+        c4.weapon = World.W_RIFLE;
+        c4.bot = false;
+        c4.x = -260f; c4.y = 0f; c4.hp = 100f;
+        c4.alive = true; c4.reviveT = 0f; c4.respawnT = 0f;
+        w.addPlayer(4, "D", false);
+        World.P c5 = w.byId(4);
+        c5.weapon = World.W_RIFLE;
+        c5.bot = false;
+        c5.x = 0f; c5.y = 300f; c5.hp = 100f;
+        c5.alive = true; c5.reviveT = 0f; c5.respawnT = 0f;
+        w.addPlayer(5, "E", false);
+        World.P c6 = w.byId(5);
+        c6.weapon = World.W_RIFLE;
+        c6.bot = false;
+        c6.x = 2000f; c6.y = 2000f; c6.hp = 100f;   // 太远，不算命中
+        c6.alive = true; c6.reviveT = 0f; c6.respawnT = 0f;
+        pgn.skillCd = 0f;
+        pgn.in.skill = 1;
+        idle(w, 0.15f);
+        check("长鸣按命中人数召虚影", w.phantoms.size() == 3, "虚影=" + w.phantoms.size());
 
         // 上限 5 只
         for (int i = 0; i < 8; i++) {
