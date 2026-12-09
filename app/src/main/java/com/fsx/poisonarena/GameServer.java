@@ -463,6 +463,7 @@ public class GameServer implements Session {
 
     volatile boolean needLobby;
     long overAt;
+    long selectAt;          // 进选人的时间，用来兜底「有人挂着不选，整间房卡死」
 
     void tickLoop() {
         long lastT = System.nanoTime();
@@ -497,6 +498,18 @@ public class GameServer implements Session {
                     } else if (world.state == World.SELECT && world.allPicked()) {
                         world.startMatch();
                         needLobby = true;
+                        selectAt = 0L;
+                    } else if (world.state == World.SELECT) {
+                        // 有人挂在选人界面不选（或者手机断网了但连接没断），
+                        // 两分钟还没选完就回大厅，别让整间房永远停在「选人」
+                        if (selectAt == 0L) selectAt = System.currentTimeMillis();
+                        else if (System.currentTimeMillis() - selectAt > 120_000L) {
+                            world.backToLobby();
+                            needLobby = true;
+                            selectAt = 0L;
+                        }
+                    } else {
+                        selectAt = 0L;
                     }
                 }
                 if (needLobby) {
