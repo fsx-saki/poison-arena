@@ -12,7 +12,7 @@ trap 'rm -rf "$OUT"' EXIT
 javac -encoding UTF-8 -d "$OUT" \
     "$SRC/World.java" "$SRC/MapData.java" "$SRC/Snap.java" \
     "$SRC/Input.java" "$SRC/Proto.java" "$SRC/Result.java" \
-    "$SRC/Skill.java" "$SRC/Skills.java" "$SRC/Fx.java" \
+    "$SRC/Skill.java" "$SRC/Skills.java" "$SRC/Fx.java" "$SRC/Nav.java" \
     tools/RoleTest.java
 
 java -cp "$OUT" com.fsx.poisonarena.RoleTest

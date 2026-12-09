@@ -16,7 +16,7 @@ mkdir -p "$OUT/classes"
 "$JAVAC" --release 17 -encoding UTF-8 -nowarn -d "$OUT/classes" \
     "$SRC/World.java" "$SRC/MapData.java" "$SRC/Snap.java" "$SRC/Input.java" \
     "$SRC/Proto.java" "$SRC/Result.java" "$SRC/Skill.java" "$SRC/Skills.java" \
-    "$SRC/Fx.java" "$SRC/Session.java" "$SRC/GameServer.java" \
+    "$SRC/Fx.java" "$SRC/Nav.java" "$SRC/Session.java" "$SRC/GameServer.java" \
     server/stub/android/util/Log.java \
     server/ArenaMain.java
 

@@ -225,6 +225,12 @@ public class World {
         // bot 内部
         public float botT, botShieldT, botStrafe = 1f, botErr;
         public float detourT, detourA;   // 卡住后沿切线绕一小段，别一直顶着墙
+        // AI 状态机 + 寻路
+        public int aiState;
+        public float aiT;
+        public float[] navPath;
+        public int navIdx;
+        public float navGoalX, navGoalY, navT;
         public int grassIdx = -1;   // 所在草丛
         public float revealT;       // 开枪暴露计时
         public float stun;          // 被击晕剩余秒
@@ -654,6 +660,13 @@ public class World {
             p.stuckT = 0;
             p.prevX = p.x;
             p.prevY = p.y;
+            p.aiState = AI_ROAM;
+            p.aiT = 0f;
+            p.navPath = null;
+            p.navIdx = 0;
+            p.navT = 0f;
+            p.detourT = 0f;
+            p.stuckT = 0f;
             if (p.bot && !p.picked) p.weapon = (int) (Math.random() * WEAPONS.length);
             p.picked = true;
             float a = (float) (Math.PI * 2 * i / n) + 0.3f;
@@ -2031,6 +2044,12 @@ public class World {
         p.wanderY = cy + (float) (Math.random() - 0.5) * 300;
     }
 
+    // ---------- 机器人：感知 → 状态机 → 寻路 → 开火 ----------
+    static final int AI_ROAM = 0, AI_CHASE = 1, AI_ENGAGE = 2, AI_KITE = 3,
+            AI_RETREAT = 4, AI_INVESTIGATE = 5;
+
+    final float[] steerOut = new float[2];
+
     void botThink(P p, float dt) {
         Weapon wp = WEAPONS[Math.abs(p.weapon) % WEAPONS.length];
         float prefer = BOT_PREF[Math.abs(p.weapon) % BOT_PREF.length];
@@ -2047,16 +2066,18 @@ public class World {
             default: fireRange = Math.min(wp.range() * 0.85f, 900f);
         }
         if (fireRange < 90f) fireRange = 90f;
+
         p.botT -= dt;
-        p.botShieldT -= dt;
         if (p.botT <= 0) {
             p.botT = 0.12f + (float) Math.random() * 0.1f;
             p.botErr = (float) ((Math.random() - 0.5) * 0.34);
         }
+
+        // ---- 感知：最近的可视敌人 ----
         P tgt = null;
         float bd = 1e9f;
         for (P q : players) {
-            if (q == p || !q.alive) continue;
+            if (q == p || !q.alive || q.dummy) continue;
             if (!canSee(p, q)) continue;
             float d = dist(p.x, p.y, q.x, q.y);
             if (d < bd) { bd = d; tgt = q; }
@@ -2069,78 +2090,112 @@ public class World {
             p.lastSeenT = Math.max(0f, p.lastSeenT - dt);
         }
 
-        float tcx = mode == MODE_CAPTURE ? zoneX : cx;
-        float tcy = mode == MODE_CAPTURE ? zoneY : cy;
-        float trad = mode == MODE_CAPTURE ? zoneR : radius;
-        float dxc = tcx - p.x, dyc = tcy - p.y;
-        float dc = (float) Math.sqrt(dxc * dxc + dyc * dyc);
-        // 据点圈小，贴着中心会挤成一团；毒圈则要躲开边缘
-        boolean outside = dc > (mode == MODE_CAPTURE ? trad * 0.72f : trad - 80f);
-
-        float mvx = 0, mvy = 0;
-        if (outside) {
-            float l = Math.max(1f, dc);
-            mvx = dxc / l;
-            mvy = dyc / l;
-            if (tgt != null) {
-                float dx = tgt.x - p.x, dy = tgt.y - p.y;
-                float l2 = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
-                mvx = mvx * 0.75f + dx / l2 * 0.25f;
-                mvy = mvy * 0.75f + dy / l2 * 0.25f;
-            }
-        } else if (tgt != null) {
-            float dx = tgt.x - p.x, dy = tgt.y - p.y;
-            float l = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
-            float ux = dx / l, uy = dy / l;
-            if (tgt.grassIdx >= 0 && p.grassIdx != tgt.grassIdx) {
-                mvx = ux;      // 对手躲草里 → 直接冲进那块草丛找人
-                mvy = uy;
-            } else if (bd > prefer * 1.22f) { mvx = ux; mvy = uy; }
-            else if (bd < prefer * 0.72f) { mvx = -ux; mvy = -uy; }
-            else {
-                mvx = -uy * p.botStrafe;
-                mvy = ux * p.botStrafe;
-                if (Math.random() < dt * 0.7f) p.botStrafe = -p.botStrafe;
-            }
+        // ---- 目标区域 ----
+        float objX, objY;
+        boolean outside;
+        if (mode == MODE_CAPTURE) {
+            objX = zoneX; objY = zoneY;
+            outside = dist(p.x, p.y, zoneX, zoneY) > zoneR * 0.8f;
         } else {
-            // 没看到人：先到上次目击点看看，再随机巡逻 / 钻草丛
-            if (p.lastSeenT > 0.4f) {
-                float dx = p.lastSeenX - p.x, dy = p.lastSeenY - p.y;
-                float l = (float) Math.sqrt(dx * dx + dy * dy);
-                if (l > 50) { mvx = dx / l; mvy = dy / l; }
+            objX = cx; objY = cy;
+            outside = dist(p.x, p.y, cx, cy) > radius - 70f;
+        }
+        boolean lowHp = p.hp < 30f;
+
+        // ---- 状态机（交战三态之间留滞回，别每帧来回切）----
+        int want;
+        if (tgt != null) {
+            if (lowHp) want = AI_RETREAT;
+            else if (bd > fireRange * 1.2f) want = AI_CHASE;
+            else if (bd < prefer * 0.6f) want = AI_KITE;
+            else want = AI_ENGAGE;
+        } else if (lowHp) {
+            want = AI_RETREAT;
+        } else if (p.lastSeenT > 0.4f) {
+            want = AI_INVESTIGATE;
+        } else {
+            want = AI_ROAM;
+        }
+        if (want != p.aiState) {
+            boolean fight = want >= AI_CHASE && want <= AI_KITE;
+            boolean wasFight = p.aiState >= AI_CHASE && p.aiState <= AI_KITE;
+            if (!(fight && wasFight && p.aiT < 0.5f)) {
+                p.aiState = want;
+                p.aiT = 0f;
+                p.navPath = null;
+                p.navT = 0f;
             }
-            if (mvx == 0 && mvy == 0) {
-                p.wanderT -= dt;
-                float wx = p.wanderX - p.x, wy = p.wanderY - p.y;
-                float wl = (float) Math.sqrt(wx * wx + wy * wy);
-                if (p.wanderT <= 0 || wl < 70) {
-                    pickWanderTarget(p);
-                    p.wanderT = 4.5f + (float) Math.random() * 6f;
-                    wx = p.wanderX - p.x;
-                    wy = p.wanderY - p.y;
-                    wl = (float) Math.sqrt(wx * wx + wy * wy);
+        }
+        p.aiT += dt;
+
+        // ---- 每个状态要去的点 ----
+        float gx = objX, gy = objY;
+        switch (p.aiState) {
+            case AI_RETREAT: {
+                if (tgt != null) {
+                    float dx = p.x - tgt.x, dy = p.y - tgt.y;
+                    float l = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
+                    gx = p.x + dx / l * 320f;
+                    gy = p.y + dy / l * 320f;
                 }
-                if (wl > 1) { mvx = wx / wl; mvy = wy / wl; }
+                if (mode == MODE_POISON && dist(gx, gy, cx, cy) > radius * 0.75f) {
+                    gx = cx; gy = cy;                 // 别退进毒里
+                }
+                if (mode == MODE_CAPTURE && dist(gx, gy, zoneX, zoneY) > zoneR * 0.9f) {
+                    gx = zoneX; gy = zoneY;
+                }
+                break;
             }
-            // 不想一直泡在水里：前面是水就绕一下
-            if ((mvx != 0 || mvy != 0) && MapData.inWater(p.x + mvx * 80, p.y + mvy * 80)) {
-                float a2 = (float) Math.atan2(mvy, mvx) + 1.15f;
-                mvx = (float) Math.cos(a2);
-                mvy = (float) Math.sin(a2);
+            case AI_CHASE:
+                gx = tgt.x; gy = tgt.y;
+                break;
+            case AI_KITE: {
+                float dx = p.x - tgt.x, dy = p.y - tgt.y;
+                float l = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
+                gx = tgt.x + dx / l * prefer * 1.1f;
+                gy = tgt.y + dy / l * prefer * 1.1f;
+                break;
+            }
+            case AI_ENGAGE: {
+                // 侧向拉枪线，距离不合适就顺带前后顶一下
+                float dx = tgt.x - p.x, dy = tgt.y - p.y;
+                float l = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
+                float ux = dx / l, uy = dy / l;
+                float push = (bd - prefer) / Math.max(60f, prefer);
+                gx = p.x + (-uy * p.botStrafe + ux * push) * 260f;
+                gy = p.y + (ux * p.botStrafe + uy * push) * 260f;
+                break;
+            }
+            case AI_INVESTIGATE:
+                gx = p.lastSeenX; gy = p.lastSeenY;
+                break;
+            default: {                                    // AI_ROAM
+                if (outside) {
+                    gx = objX; gy = objY;
+                } else {
+                    p.wanderT -= dt;
+                    if (p.wanderT <= 0f || dist(p.x, p.y, p.wanderX, p.wanderY) < 60f) {
+                        pickWanderTarget(p);
+                        p.wanderT = 3.5f + (float) Math.random() * 4f;
+                    }
+                    gx = p.wanderX; gy = p.wanderY;
+                }
             }
         }
 
-        // 卡住（贴着墙走不动）：换个目标 + 侧移一下
+        // ---- 走位：A* 路点（交战/撤退时也走，绕石头不再靠瞎撞）----
+        float[] mv = steer(p, gx, gy, dt);
+        float mvx = mv[0], mvy = mv[1];
+
+        // 卡住：作废路径 + 随机绕行
         float moved = dist(p.x, p.y, p.prevX, p.prevY);
         p.stuckT = (moved < 0.35f && (mvx != 0 || mvy != 0)) ? p.stuckT + dt : 0f;
-        if (p.stuckT > 0.45f) {
+        if (p.stuckT > 0.5f) {
             p.stuckT = 0f;
-            pickWanderTarget(p);
-            p.wanderT = 2.5f;
-            // 朝目标的切线方向绕 0.8 秒，随机左右，通常能绕过石头/墙角
-            float toA = (float) Math.atan2(dyc, dxc);
-            p.detourA = toA + (Math.random() < 0.5f ? 1.35f : -1.35f);
-            p.detourT = 0.8f;
+            p.navPath = null;
+            p.navT = 0f;
+            p.detourA = (float) (Math.random() * Math.PI * 2);
+            p.detourT = 0.7f;
         }
         if (p.detourT > 0f) {
             p.detourT -= dt;
@@ -2153,6 +2208,7 @@ public class World {
         p.in.mx = mvx;
         p.in.my = mvy;
 
+        // ---- 开火 ----
         if (tgt != null) {
             float dx = tgt.x - p.x, dy = tgt.y - p.y;
             float l = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
@@ -2164,16 +2220,16 @@ public class World {
             if (bd < fireRange) {
                 float mag = 1f;
                 if (wp.special == SP_LOB || wp.special == SP_SAUCE || wp.special == SP_FISH) {
-                    float want = Math.max(LOB_MIN + 20, bd - 30);
+                    float want2 = Math.max(LOB_MIN + 20, bd - 30);
                     mag = Math.max(0.15f, Math.min(1f,
-                            (want - LOB_MIN) / (LOB_MAX - LOB_MIN)));
+                            (want2 - LOB_MIN) / (LOB_MAX - LOB_MIN)));
                 }
                 p.in.ax = (float) Math.cos(a) * mag;
                 p.in.ay = (float) Math.sin(a) * mag;
                 if (wp.special == SP_WAVE || wp.special == SP_SLASH) {
                     // 蓄力类：攒到差不多就松手，别一直按着（否则永远不会出手）
-                    float want = wp.special == SP_WAVE ? 0.75f : CHARGE_MAX * 0.9f;
-                    p.in.fire = p.charge < want;
+                    float want2 = wp.special == SP_WAVE ? 0.75f : CHARGE_MAX * 0.9f;
+                    p.in.fire = p.charge < want2;
                 } else {
                     p.in.fire = true;
                 }
@@ -2188,7 +2244,16 @@ public class World {
             p.in.fire = false;
         }
 
-        // 看有没有正对着自己的子弹
+        // ---- 技能：有目标且够得着就找机会放；残血时也放（多半是保命/回血）----
+        if (p.skillCd <= 0f) {
+            boolean inRange = tgt != null && bd < fireRange * 1.15f;
+            if ((inRange && Math.random() < dt * 0.9f)
+                    || (lowHp && Math.random() < dt * 1.5f)) {
+                p.in.skill = 1;
+            }
+        }
+
+        // ---- 躲子弹 ----
         boolean danger = false;
         for (B b : bullets) {
             if (b.owner == p.id) continue;
@@ -2204,6 +2269,49 @@ public class World {
         if (danger && p.sumCd <= 0f && p.in.summoner == 0 && Math.random() < 0.4f)
             p.in.summoner = 1;
         p.in.shield = false;
+    }
+
+    /** 朝目标点走一步：必要时重算 A* 路径，返回单位方向 */
+    float[] steer(P p, float gx, float gy, float dt) {
+        p.navT -= dt;
+        boolean need = p.navPath == null || p.navT <= 0f
+                || dist(p.navGoalX, p.navGoalY, gx, gy) > 110f;
+        if (need) {
+            p.navPath = Nav.find(p.x, p.y, gx, gy);
+            p.navIdx = 0;
+            p.navGoalX = gx;
+            p.navGoalY = gy;
+            p.navT = 0.7f + (float) Math.random() * 0.5f;
+        }
+        float tx = gx, ty = gy;
+        float[] path = p.navPath;
+        if (path != null && path.length >= 2) {
+            while (p.navIdx + 1 < path.length
+                    && dist(p.x, p.y, path[p.navIdx], path[p.navIdx + 1]) < 30f) {
+                p.navIdx += 2;
+            }
+            if (p.navIdx + 1 < path.length) {
+                tx = path[p.navIdx];
+                ty = path[p.navIdx + 1];
+            }
+        }
+        float dx = tx - p.x, dy = ty - p.y;
+        float l = (float) Math.sqrt(dx * dx + dy * dy);
+        if (l < 1.5f) {
+            steerOut[0] = 0f;
+            steerOut[1] = 0f;
+            return steerOut;
+        }
+        float ux = dx / l, uy = dy / l;
+        // 直线上有水就斜着绕一点（A* 已经给水加过价，这里只处理最后一段）
+        if (MapData.inWater(p.x + ux * 70f, p.y + uy * 70f)) {
+            float a = (float) Math.atan2(uy, ux) + 0.9f;
+            ux = (float) Math.cos(a);
+            uy = (float) Math.sin(a);
+        }
+        steerOut[0] = ux;
+        steerOut[1] = uy;
+        return steerOut;
     }
 
     // ---------- 结算 ----------

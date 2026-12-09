@@ -19,7 +19,8 @@ JAR=server/out/arena-server.jar
 ssh "$HOST" "mkdir -p $REMOTE_APP $REMOTE_SITE $REMOTE_ROOMS /var/lib/arena"
 scp -q "$JAR" "$HOST:$REMOTE_APP/arena-server.jar"
 scp -q server/arena_gateway.py "$HOST:$REMOTE_APP/arena_gateway.py"
-scp -q site/index.html site/app.css site/app.js site/favicon.svg "$HOST:$REMOTE_SITE/"
+# 整站同步（排除模板源 site/src）：官网改版后页面不止四个文件，逐个 scp 会漏
+tar -cz -C site --exclude=src . | ssh "$HOST" "mkdir -p $REMOTE_SITE && tar -xz -C $REMOTE_SITE"
 
 # 房间：一个模式一个进程（一进程一房间，地图是静态的，必须隔离）
 #   毒圈：自动循环开打，随时进去看
