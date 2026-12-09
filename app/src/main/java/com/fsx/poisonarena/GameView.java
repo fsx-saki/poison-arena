@@ -658,14 +658,19 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
 
     float skillBtnR() { return 46 * dp; }
 
-    boolean onShieldBtn(float x, float y) {
-        float dx = x - shieldBtnX(), dy = y - shieldBtnY();
-        return dx * dx + dy * dy < shieldBtnR() * shieldBtnR() * 1.5f;
-    }
+    /** 右半屏按键命中：热区放大到 1.35 倍半径，多个都命中时取最近的那个，避免互相抢 */
+    static final int HIT_NONE = 0, HIT_SUM = 1, HIT_SKILL = 2, HIT_ATK = 3;
 
-    boolean onSkillBtn(float x, float y) {
-        float dx = x - skillBtnX(), dy = y - skillBtnY();
-        return dx * dx + dy * dy < skillBtnR() * skillBtnR() * 1.5f;
+    int pickRightButton(float x, float y) {
+        float best = 1.35f;
+        int hit = HIT_NONE;
+        float d = (float) Math.hypot(x - shieldBtnX(), y - shieldBtnY()) / shieldBtnR();
+        if (d < best) { best = d; hit = HIT_SUM; }
+        d = (float) Math.hypot(x - skillBtnX(), y - skillBtnY()) / skillBtnR();
+        if (d < best) { best = d; hit = HIT_SKILL; }
+        d = (float) Math.hypot(x - atkBtnX(), y - atkBtnY()) / atkBtnR();
+        if (d < best) { best = d; hit = HIT_ATK; }
+        return hit;
     }
 
     float atkBtnX() { return w - 96 * dp; }
@@ -673,11 +678,6 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     float atkBtnY() { return h - 118 * dp; }
 
     float atkBtnR() { return 64 * dp; }
-
-    boolean onAtkBtn(float x, float y) {
-        float dx = x - atkBtnX(), dy = y - atkBtnY();
-        return dx * dx + dy * dy < atkBtnR() * atkBtnR() * 1.35f;
-    }
 
     /** 当前角色是不是按住连射 */
     boolean weaponAuto() {
@@ -689,10 +689,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     /** 技能键松手：拖动超过阈值就按拖的方向放，否则按当前朝向 */
     void castFromDrag(float dx, float dy, boolean isSkill) {
         float len = (float) Math.sqrt(dx * dx + dy * dy);
-        if (len > 10 * dp) {
+        pendDirValid = len > 10 * dp;      // 每次松手重新判断，别把上一次的方向带过来
+        if (pendDirValid) {
             pendDirX = dx / len;
             pendDirY = dy / len;
-            pendDirValid = true;
         }
         if (isSkill) {
             pendSkill = true;
@@ -713,17 +713,18 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (x > w * 0.52f) {
-                    if (onShieldBtn(x, y)) {
+                    int hit = pickRightButton(x, y);
+                    if (hit == HIT_SUM) {
                         sumPtr = id;
                         sumDragX = sumDragY = 0f;
                         sumFlashT = 0.18f;
-                    } else if (onSkillBtn(x, y)) {
+                    } else if (hit == HIT_SKILL) {
                         skillPtr = id;
                         skDragX = skDragY = 0f;
                         skillFlashT = 0.18f;
                     } else if (aimPtr < 0) {
                         aimPtr = id;
-                        boolean onAtk = onAtkBtn(x, y);
+                        boolean onAtk = hit == HIT_ATK;
                         aimAnchorX = onAtk ? atkBtnX() : x;
                         aimAnchorY = onAtk ? atkBtnY() : y;
                         aimKnobX = x;
@@ -2563,9 +2564,25 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         text.setColor(aimPtr >= 0 ? 0xFFFFD9C8 : 0xFFB98C7C);
         c.drawText(weaponAuto() ? "连射" : "普攻", ax0, ay0 + 6 * dp, text);
 
-        // 技能拖动方向提示
-        if (skillPtr >= 0) drawDirHint(c, skillBtnX(), skillBtnY(), skDragX, skDragY, 0xFFFFC857);
-        if (sumPtr >= 0) drawDirHint(c, shieldBtnX(), shieldBtnY(), sumDragX, sumDragY, 0xFF6FC3FF);
+        // 技能拖动：按住的钮加一圈高亮，再画方向箭头（松手就放）
+        if (skillPtr >= 0) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3.5f);
+            paint.setColor(0xCCFFC857);
+            c.drawCircle(skillBtnX(), skillBtnY(), skillBtnR() * 1.18f, paint);
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(10 * dp);
+            text.setColor(0xCCFFD98A);
+            c.drawText("松开释放", skillBtnX(), skillBtnY() + skillBtnR() + 14 * dp, text);
+            drawDirHint(c, skillBtnX(), skillBtnY(), skDragX, skDragY, 0xFFFFC857);
+        }
+        if (sumPtr >= 0) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3.5f);
+            paint.setColor(0xCC6FC3FF);
+            c.drawCircle(shieldBtnX(), shieldBtnY(), shieldBtnR() * 1.18f, paint);
+            drawDirHint(c, shieldBtnX(), shieldBtnY(), sumDragX, sumDragY, 0xFF6FC3FF);
+        }
 
         // 开火提示（右半屏任意处拖动即可瞄准/开火）
         if (true) {
