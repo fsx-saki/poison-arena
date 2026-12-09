@@ -21,14 +21,18 @@ scp -q "$JAR" "$HOST:$REMOTE_APP/arena-server.jar"
 scp -q server/arena_gateway.py "$HOST:$REMOTE_APP/arena_gateway.py"
 scp -q site/index.html site/app.css site/app.js site/favicon.svg "$HOST:$REMOTE_SITE/"
 
-# 房间：两个进程（一进程一房间，地图是静态的，必须隔离）
-ssh "$HOST" "cat > /etc/systemd/system/arena-room1.service" <<'UNIT'
+# 房间：一个模式一个进程（一进程一房间，地图是静态的，必须隔离）
+#   毒圈：自动循环开打，随时进去看
+#   无限复活 / 据点：等真人进来准备后才开，人走光回大厅
+room_unit() {
+  local n=$1 port=$2 mode=$3 auto=$4 name=$5 desc=$6
+  ssh "$HOST" "cat > /etc/systemd/system/arena-room$n.service" <<UNIT
 [Unit]
-Description=Poison Arena room 1 (poison, bots loop)
+Description=Poison Arena room $n ($desc)
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/java -Xmx160m -XX:+UseSerialGC -Darena.dir=/var/lib/arena/rooms -cp /opt/arena/arena-server.jar com.fsx.poisonarena.ArenaMain --room arena1 --name 毒圈乱斗·公开房 --port 46001 --mode 0 --autostart 1 --bots 4
+ExecStart=/usr/bin/java -Xmx160m -XX:+UseSerialGC -Darena.dir=/var/lib/arena/rooms -cp /opt/arena/arena-server.jar com.fsx.poisonarena.ArenaMain --room arena$n --name $name --port $port --mode $mode --autostart $auto --bots 4
 Restart=always
 RestartSec=2
 LimitNOFILE=4096
@@ -36,26 +40,16 @@ LimitNOFILE=4096
 [Install]
 WantedBy=multi-user.target
 UNIT
+}
 
-ssh "$HOST" "cat > /etc/systemd/system/arena-room2.service" <<'UNIT'
-[Unit]
-Description=Poison Arena room 2 (capture, wait for human)
-After=network-online.target
-
-[Service]
-ExecStart=/usr/bin/java -Xmx160m -XX:+UseSerialGC -Darena.dir=/var/lib/arena/rooms -cp /opt/arena/arena-server.jar com.fsx.poisonarena.ArenaMain --room arena2 --name 据点争夺·随时进 --port 46002 --mode 3 --autostart 0 --bots 4
-Restart=always
-RestartSec=2
-LimitNOFILE=4096
-
-[Install]
-WantedBy=multi-user.target
-UNIT
+room_unit 1 46001 0 1 "毒圈乱斗·公开房" "poison, bots loop"
+room_unit 2 46002 1 0 "无限复活·随时进" "deathmatch, wait for human"
+room_unit 3 46003 3 0 "据点争夺·随时进" "capture, wait for human"
 
 ssh "$HOST" "cat > /etc/systemd/system/arena-gateway.service" <<'UNIT'
 [Unit]
 Description=Poison Arena gateway (site API + websocket bridge)
-After=network-online.target arena-room1.service arena-room2.service
+After=network-online.target arena-room1.service arena-room2.service arena-room3.service
 
 [Service]
 Environment=ARENA_ROOMS=/var/lib/arena/rooms
@@ -70,10 +64,10 @@ RestartSec=2
 WantedBy=multi-user.target
 UNIT
 
-ssh "$HOST" "systemctl daemon-reload && systemctl enable --now arena-room1 arena-room2 arena-gateway >/dev/null"
+ssh "$HOST" "systemctl daemon-reload && systemctl enable --now arena-room1 arena-room2 arena-room3 arena-gateway >/dev/null"
 
 if [ "${1:-}" != "--no-restart" ]; then
-  ssh "$HOST" "systemctl restart arena-room1 arena-room2 arena-gateway; sleep 3; systemctl is-active arena-room1 arena-room2 arena-gateway"
+  ssh "$HOST" "systemctl restart arena-room1 arena-room2 arena-room3 arena-gateway; sleep 3; systemctl is-active arena-room1 arena-room2 arena-room3 arena-gateway"
 fi
 
 echo "== 本地自检 =="

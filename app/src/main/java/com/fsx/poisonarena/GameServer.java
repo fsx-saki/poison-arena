@@ -81,10 +81,20 @@ public class GameServer implements Session {
 
     /** 无头模式：服务器上跑的房间，没有本机玩家、不做局域网发现 */
     public void start(int port, String hostName, boolean headless, boolean autoStart) throws IOException {
+        start(port, hostName, headless, autoStart, World.MODE_POISON);
+    }
+
+    /**
+     * @param mode 开局玩法。必须在 reset 之后、tick 线程启动之前设好：
+     *             以前是 start() 之后再 setMode()，autoStart 的房间第一局已经按毒圈开了。
+     */
+    public void start(int port, String hostName, boolean headless, boolean autoStart, int mode)
+            throws IOException {
         this.port = port;
         this.headless = headless;
         this.autoStart = autoStart;
         world.reset();
+        world.mode = Math.abs(mode) % 4;
         if (!headless) world.addPlayer(0, hostName, false);
         for (int i = 0; i < preBots; i++) {
             int n = nextId++;
@@ -807,6 +817,13 @@ public class GameServer implements Session {
             d.writeFloat(s.ey[i]);
             d.writeInt(s.ea[i]);
         }
+        // 追加在末尾：老客户端读到这儿就停，多余字节随帧丢弃，不会串包
+        d.writeByte(s.mode);
+        d.writeShort(s.scoreA);
+        d.writeShort(s.scoreB);
+        d.writeFloat(s.zoneX);
+        d.writeFloat(s.zoneY);
+        d.writeFloat(s.zoneR);
     }
 
     public static void readSnap(DataInputStream d, Snap s) throws IOException {
@@ -908,6 +925,17 @@ public class GameServer implements Session {
             s.ex[i] = d.readFloat();
             s.ey[i] = d.readFloat();
             s.ea[i] = d.readInt();
+        }
+        // 老版本服务器不带这一段，读不到就当毒圈模式，别把连接读崩
+        try {
+            s.mode = d.readUnsignedByte();
+            s.scoreA = d.readShort();
+            s.scoreB = d.readShort();
+            s.zoneX = d.readFloat();
+            s.zoneY = d.readFloat();
+            s.zoneR = d.readFloat();
+        } catch (java.io.EOFException ignored) {
+            s.mode = World.MODE_POISON;
         }
         s.recvAt = System.currentTimeMillis();
     }

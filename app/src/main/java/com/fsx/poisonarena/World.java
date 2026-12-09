@@ -224,6 +224,7 @@ public class World {
 
         // bot 内部
         public float botT, botShieldT, botStrafe = 1f, botErr;
+        public float detourT, detourA;   // 卡住后沿切线绕一小段，别一直顶着墙
         public int grassIdx = -1;   // 所在草丛
         public float revealT;       // 开枪暴露计时
         public float stun;          // 被击晕剩余秒
@@ -335,6 +336,7 @@ public class World {
     public float zoneX, zoneY, zoneR = 170f;
     public int scoreA, scoreB;
     public float scorePulse;
+    float scoreAccA, scoreAccB;      // 据点：按秒累计，避免 dt*10 四舍五入成 0
     public int tick;
     public float time;
     public float countdown;
@@ -579,6 +581,7 @@ public class World {
         countdown = mode == MODE_TRAINING ? 1.2f : COUNTDOWN;
         time = 0;
         scoreA = scoreB = 0;
+        scoreAccA = scoreAccB = 0f;
         zoneX = zoneY = 0;
         zoneR = 170f;
         tick = 0;
@@ -654,8 +657,17 @@ public class World {
             if (p.bot && !p.picked) p.weapon = (int) (Math.random() * WEAPONS.length);
             p.picked = true;
             float a = (float) (Math.PI * 2 * i / n) + 0.3f;
-            p.x = (float) Math.cos(a) * START_R * SPAWN_R;
-            p.y = (float) Math.sin(a) * START_R * SPAWN_R;
+            float sr = mode == MODE_CAPTURE ? 300f : START_R * SPAWN_R;
+            p.x = (float) Math.cos(a) * sr;
+            p.y = (float) Math.sin(a) * sr;
+            if (mode == MODE_CAPTURE) {
+                // 圈外的站位可能正好压在石头上，卡住的机器人整局都动不了
+                for (int k = 0; k < 24 && !free(p.x, p.y); k++) {
+                    a += 0.26f;
+                    p.x = (float) Math.cos(a) * sr;
+                    p.y = (float) Math.sin(a) * sr;
+                }
+            }
             p.facing = a + (float) Math.PI;
             pushOutOfBox(p);
         }
@@ -1867,6 +1879,29 @@ public class World {
     }
 
     void respawn(P p) {
+        if (mode == MODE_CAPTURE && !p.dummy) {
+            float baseX = p.team == 0 ? -250f : 250f;
+            for (int tries = 0; tries < 30; tries++) {
+                float x = baseX + (float) (Math.random() - 0.5) * 90f;
+                float y = (float) (Math.random() - 0.5) * 320f;
+                if (free(x, y)) { p.x = x; p.y = y; break; }
+            }
+            p.alive = true;
+            p.hp = 100f;
+            p.tempHp = 0f;
+            p.reviveT = 1.2f;
+            p.stun = 0f;
+            p.mark = 0;
+            p.slowT = 0f;
+            p.disarmT = 0f;
+            p.blindT = 0f;
+            p.castT = 0f;
+            p.charge = 0f;
+            p.fireCd = 0f;
+            p.revealT = 0f;
+            addEvent(EV_HEAL, p.x, p.y, p.id);
+            return;
+        }
         if (p.dummy) {
             p.x = 180f; p.y = 0f;
             p.alive = true;
@@ -1901,14 +1936,27 @@ public class World {
     }
 
     void stepCapture(float dt) {
-        boolean a = false, b = false;
+        int a = 0, b = 0;
         for (P p : players) {
-            if (!p.alive) continue;
+            if (!p.alive || p.dummy) continue;
             if (dist(p.x, p.y, zoneX, zoneY) > zoneR) continue;
-            if (p.team == 0) a = true; else b = true;
+            if (p.team == 0) a++; else b++;
         }
-        if (a && !b) { scoreA += Math.round(dt * 10f); scorePulse = 0.25f; }
-        else if (b && !a) { scoreB += Math.round(dt * 10f); scorePulse = 0.25f; }
+        // 圈里有几个人就攒几份分：1 人 60 秒到 60，2 人 30 秒
+        if (a > 0) scoreAccA += dt * a;
+        if (b > 0) scoreAccB += dt * b;
+        if (scoreAccA >= 1f) {
+            int add = (int) scoreAccA;
+            scoreA += add;
+            scoreAccA -= add;
+            scorePulse = 0.25f;
+        }
+        if (scoreAccB >= 1f) {
+            int add = (int) scoreAccB;
+            scoreB += add;
+            scoreAccB -= add;
+            scorePulse = 0.25f;
+        }
     }
 
     int aliveCount() {
@@ -1940,6 +1988,21 @@ public class World {
 
     /** 随机游走目标：一半概率去钻草丛，一半概率在安全区里瞎逛 */
     void pickWanderTarget(P p) {
+        if (mode == MODE_CAPTURE) {
+            for (int tries = 0; tries < 20; tries++) {
+                double a = Math.random() * Math.PI * 2;
+                float d = (float) Math.sqrt(Math.random()) * zoneR * 0.7f;
+                float wx = zoneX + (float) Math.cos(a) * d;
+                float wy = zoneY + (float) Math.sin(a) * d;
+                if (MapData.solid(wx, wy) || MapData.inWater(wx, wy)) continue;
+                p.wanderX = wx;
+                p.wanderY = wy;
+                return;
+            }
+            p.wanderX = zoneX;
+            p.wanderY = zoneY;
+            return;
+        }
         for (int tries = 0; tries < 14; tries++) {
             if (Math.random() < 0.5f) {
                 for (int k = 0; k < 30; k++) {
@@ -2006,9 +2069,13 @@ public class World {
             p.lastSeenT = Math.max(0f, p.lastSeenT - dt);
         }
 
-        float dxc = cx - p.x, dyc = cy - p.y;
+        float tcx = mode == MODE_CAPTURE ? zoneX : cx;
+        float tcy = mode == MODE_CAPTURE ? zoneY : cy;
+        float trad = mode == MODE_CAPTURE ? zoneR : radius;
+        float dxc = tcx - p.x, dyc = tcy - p.y;
         float dc = (float) Math.sqrt(dxc * dxc + dyc * dyc);
-        boolean outside = dc > radius - 80;
+        // 据点圈小，贴着中心会挤成一团；毒圈则要躲开边缘
+        boolean outside = dc > (mode == MODE_CAPTURE ? trad * 0.72f : trad - 80f);
 
         float mvx = 0, mvy = 0;
         if (outside) {
@@ -2070,9 +2137,15 @@ public class World {
             p.stuckT = 0f;
             pickWanderTarget(p);
             p.wanderT = 2.5f;
-            float t = mvx;
-            mvx = -mvy;
-            mvy = t;
+            // 朝目标的切线方向绕 0.8 秒，随机左右，通常能绕过石头/墙角
+            float toA = (float) Math.atan2(dyc, dxc);
+            p.detourA = toA + (Math.random() < 0.5f ? 1.35f : -1.35f);
+            p.detourT = 0.8f;
+        }
+        if (p.detourT > 0f) {
+            p.detourT -= dt;
+            mvx = (float) Math.cos(p.detourA);
+            mvy = (float) Math.sin(p.detourA);
         }
         p.prevX = p.x;
         p.prevY = p.y;

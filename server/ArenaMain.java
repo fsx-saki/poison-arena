@@ -31,11 +31,9 @@ public final class ArenaMain {
         gs.roomId = id;
         gs.roomName = name;
         gs.preBots = bots;
-        gs.start(port, "服务器", true, auto);
+        gs.start(port, "服务器", true, auto, mode);
         System.out.println("[arena] room=" + id + " port=" + port + " mode=" + mode
                 + " autoStart=" + auto + " bots=" + bots);
-
-        if (mode != 0) gs.setMode(mode);
 
         Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
             public void run() {

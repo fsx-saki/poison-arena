@@ -3,7 +3,7 @@
 安卓端局域网联机小游戏。俯视 2.5D（垂直压缩 + 立绘投影 + 影子），方格地图上有草丛和水域，每人选一个**攻击方式不同**的角色，毒圈持续收缩，最后按**存活时间 + 伤害量**出排行榜。
 
 - 2~8 人同 WiFi 联机（房主手机就是服务器）
-- **在线房间**：服务器上常开两个公开房，手机上直接进，不用同一个 WiFi
+- **在线房间**：服务器上每个模式各开一个公开房，手机上直接进，不用同一个 WiFi
 - **官网实时观战**：<http://183.66.27.21:21061/arena/> 能看到正在打的那一局（30 Hz 权威模拟 → 10 Hz 快照 → 浏览器 Canvas）
 - 单机也能玩：大厅里点「+ 机器人」补 AI
 - 纯 Java + Android 原生 Canvas，**零第三方依赖**，APK 约 2 MB（含梗角色贴图）
@@ -33,7 +33,7 @@
 | 毒圈乱斗 | 经典：毒圈六阶段收缩，活到最后 |
 | 无限复活 | 死了 3 秒复活，150 秒内比击杀数 |
 | 训练营 | 单人对着一个木桩：木桩 300 血、打空 1.5 秒后原地满血复活；没有毒圈、没有时间限制、技能零冷却 |
-| 据点争夺 | 两队轮流进中心圈，站住每秒 +10 分，先到 60 分或时间到结束 |
+| 据点争夺 | 两队抢中心圈，圈里每有 1 人每秒 +1 分（人越多越快），先到 60 分或时间到结束 |
 
 训练营在首页有单独入口（自动建房 + 一个木桩）。
 
@@ -162,13 +162,17 @@
 | 房间 | 模式 | 说明 |
 | --- | --- | --- |
 | `arena1` 毒圈乱斗·公开房 | 毒圈 | 4 个机器人自动循环开局，随时有画面可看 |
-| `arena2` 据点争夺·随时进 | 据点 | 4 个机器人待机，真人点准备才开 |
+| `arena2` 无限复活·随时进 | 无限复活 | 4 个机器人待机，真人点准备才开 |
+| `arena3` 据点争夺·随时进 | 据点 | 4 个机器人待机，真人点准备才开 |
+
+训练营是单人练枪（木桩、无限冷却），不开放线上房间。
 
 - 传输层：手机 → nginx(:80) → 网关(`127.0.0.1:18090`) → 房间进程。手机上跑的是 **WebSocket**（`/arena/ws?room=&mode=play&name=`），上面仍然是原来那套长度前缀帧，所以 `GameClient` 只多了一个 `connectWs()`，上层代码一行没改
 - 服务端是 IP + 端口，没有 HTTPS，所以 `AndroidManifest.xml` 里必须开 `android:usesCleartextTraffic="true"`；不开的话 Android 9+ 会把房间列表的 HTTP 请求直接拦掉（局域网 raw socket 不受影响，容易误判成服务器挂了）
 - 昵称在网关里按**字符**截断并转成 Java 的 modified UTF-8：按字节切或带 emoji 会让服务端 `readUTF` 抛异常，表现就是一连就断
 - 服务端权威逻辑复用同一份 `World` + `GameServer`，只是以**无头模式**跑（`headless=true`：不加本机玩家、不建 UDP 发现、不渲染）。观战由 Java 侧直接吐 JSON（10 Hz，换图时才带 base64 地图）
-- **一房间一进程**：`MapData.tile` 是静态全局，两个房间塞进同一个 JVM 会互相踩地图，所以 `arena1`/`arena2` 各一个 systemd 服务（每个约 75 MB RSS）
+- **一房间一进程**：`MapData.tile` 是静态全局，多个房间塞进同一个 JVM 会互相踩地图，所以每个房间各一个 systemd 服务（每个约 75 MB RSS）
+- 玩法模式在 `start()` 里、tick 线程启动前就设好；以前是 `start()` 之后再 `setMode()`，自动开局的房间第一局会按毒圈跑
 - 房间正在对局时连接会被 `DENY`（「房间已经开打，等这局结束再进」），客户端提示后回首页刷新列表；不做排队
 - 局域网模式完全保留，不联网也能开黑
 
@@ -179,7 +183,7 @@ server/build.sh              # javac --release 17 → server/out/arena-server.ja
 server/deploy.sh             # 同步 jar / 网关 / 官网，装 systemd，重启
 ```
 
-`deploy.sh` 会建 `arena-room1` / `arena-room2` / `arena-gateway` 三个服务，房间元数据写到 `/var/lib/arena/rooms/*.json`。nginx 侧只有三个 location：`/arena/api/`（反代）、`/arena/ws`（带 `Upgrade` 头、`proxy_read_timeout 3600s`）、`/arena/`（静态目录 `/www/wwwroot/arena`）。
+`deploy.sh` 会建 `arena-room1` / `arena-room2` / `arena-room3` / `arena-gateway` 四个服务，房间元数据写到 `/var/lib/arena/rooms/*.json`。nginx 侧只有三个 location：`/arena/api/`（反代）、`/arena/ws`（带 `Upgrade` 头、`proxy_read_timeout 3600s`）、`/arena/`（静态目录 `/www/wwwroot/arena`）。
 
 ## 构建
 
@@ -284,7 +288,7 @@ tools/               logic-test.sh / RoleTest.java / BalanceSim.java / 贴图与
 ## 已知限制 / 可以继续做
 
 - 断线不重连（掉线即退出本局；在线房间同样，回首页重新进）
-- 在线房间只有两个、且「一进程一房间」：想加房间就再加一个 systemd 服务 + 网关白名单，不做动态开房
+- 在线房间固定几个、「一进程一房间」：想加房间就再加一个 systemd 服务，不做动态开房
 - 对局中途进不去（服务端直接 DENY），没有观战进房、没有排队
 - 无音效（只有震屏和粒子反馈）
 - 老 7 个角色仍是纯代码画的立绘，梗角色用抠好的贴图；坤坤/蒜鸟目前还是 128px 的旧图，换更清的源图重跑 `style_meme.py` 即可
