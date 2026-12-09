@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/serif-sc-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/kai-sc.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="app.css?v=17">
 <script>document.documentElement.classList.add('js', 'mode-page')</script>
 </head>
 <body>
@@ -482,6 +482,7 @@
             <span id="room-meta" class="live-meta">—</span>
           </div>
           <div class="live-tabs" id="room-tabs" role="tablist" aria-label="选择房间"></div>
+          <a class="live-play" href="play.html">网页试玩 →</a>
           <div class="live-pill" id="live-pill"><span class="dot"></span><span id="live-text">连接中</span></div>
         </div>
 
@@ -521,6 +522,16 @@
           <div><dt>观战</dt><dd id="fact-viewers">—</dd></div>
           <div class="fact-note"><dt>说明</dt><dd>30 Hz 权威模拟 · 10 Hz 快照</dd></div>
         </dl>
+
+        <figure class="play-qr">
+          <a href="play.html" aria-label="打开网页试玩">
+            <img src="qr-play.svg" alt="扫码用网页版加入公开房" width="96" height="96">
+          </a>
+          <figcaption>
+            <a href="play.html">网页试玩 →</a>
+            <span>不用装 APK，手机或电脑扫码直接进公开房，和机器人、App 玩家同一局。</span>
+          </figcaption>
+        </figure>
       </div>
     </div>
   </div>
@@ -559,7 +570,7 @@
   </div>
 </footer>
 
-<script src="home.js?v=12" defer></script>
-<script src="live.js?v=12" defer></script>
+<script src="home.js?v=14" defer></script>
+<script src="live.js?v=14" defer></script>
 </body>
 </html>
