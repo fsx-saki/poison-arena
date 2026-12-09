@@ -124,9 +124,9 @@ public class World {
             new Weapon("老牧师", "圣光不掉血，叠三层印记炸 34，盾挡不住", 0.50f, 0f, 640f, 0.82f, 9f, 1, 0f, 0f,
                     0xFFFFF59D, false, 0, 0f, SP_MARK, 0.06f, 0f),
             // ---- 梗角色 ----
-            // 酱板鸭：朝准星喷一道油，穿人、减速；技能起飞三秒无视地形
-            new Weapon("酱板鸭", "朝准星喷油，穿人减速；技能起飞三秒", 0.55f, 5f, 820f, 0.50f, 10f, 1, 0f, 0f,
-                    0xFFB0683C, false, 99, 0f, SP_OIL, 0.04f, 0f),
+            // 酱板鸭：按住像喷火器一样一直喷油，穿人、减速；技能起飞三秒无视地形
+            new Weapon("酱板鸭", "按住一直喷油，穿人减速；技能起飞三秒", 0.09f, 3f, 800f, 0.34f, 9f, 1, 0f, 0f,
+                    0xFFB0683C, true, 99, 0f, SP_OIL, 0.03f, 0f),
             // 蒜鸟：蒜头弹不打血，命中缴械一秒；身边敌人开枪变慢
             new Weapon("蒜鸟", "蒜头弹不打血，中了缴械一秒，身边人开枪变慢", 0.95f, 6f, 760f, 0.60f, 9f, 1, 0f, 0f,
                     0xFFB7DF6A, false, 0, 0f, SP_DISARM, 0.06f, 0f),
@@ -1823,7 +1823,7 @@ public class World {
                 } else if (b.special == SP_OIL) {
                     // 酱板鸭的油：伤害不高，但踩上就黏
                     damage(p, b.dmg, b.owner, b.x, b.y, false);
-                    p.slowT = Math.max(p.slowT, 2.4f);
+                    p.slowT = Math.max(p.slowT, 1.8f);
                     addEvent(EV_STUN, p.x, p.y, p.id);
                     b.hitMask |= 1 << (p.id & 31);
                     consumed = false;              // 穿人不减速地继续飞

@@ -2863,7 +2863,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         text.setTextAlign(Paint.Align.CENTER);
         text.setTextSize(17 * dp);
         text.setColor(atkLock ? 0xFF9E9E9E : aimPtr >= 0 ? 0xFFFFD9C8 : 0xFFB98C7C);
-        c.drawText(atkLock ? "缴械" : weaponAuto() ? "连射" : "普攻", ax0, ay0 + 6 * dp, text);
+        c.drawText(atkLock ? "缴械" : wp0 == World.W_SAUCE ? "喷油" : weaponAuto() ? "连射" : "普攻",
+                ax0, ay0 + 6 * dp, text);
         if (atkLock) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(4f * dp);
