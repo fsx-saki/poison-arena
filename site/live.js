@@ -118,6 +118,18 @@
     const cn = r.u8();
     s.cap = [];
     for (let i = 0; i < cn; i++) s.cap.push(r.i16());
+    // 追加段：起飞/连击/普攻冷却 + 叮咚鸡虚影；老服务器没有这两段，读不到就算了
+    s.ph = [];
+    try {
+      const pn = r.u8();
+      for (let i = 0; i < pn; i++) { r.b(); r.i8(); r.f32(); }
+      const hn = r.u8();
+      for (let i = 0; i < hn; i++) {
+        s.ph.push({ x: r.f32(), y: r.f32(), owner: r.i8(), life: r.f32() });
+      }
+    } catch (e) {
+      s.ph = [];
+    }
     return s;
   }
 
@@ -496,6 +508,16 @@
         ctx.lineWidth = Math.max(1, 6 * k);
         ctx.stroke();
         ctx.restore();
+      });
+      (sn.ph || []).forEach((ph) => {
+        const a = Math.max(0, Math.min(1, ph.life / 0.7));
+        ctx.beginPath();
+        ctx.arc(sx(ph.x), sy(ph.y), Math.max(2, 26 * k), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,240,170,' + (0.14 * a) + ')';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,235,150,' + (0.7 * a) + ')';
+        ctx.lineWidth = Math.max(1, 2 * k);
+        ctx.stroke();
       });
       (sn.bullets || []).forEach((b) => {
         ctx.beginPath();
