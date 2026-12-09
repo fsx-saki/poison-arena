@@ -718,6 +718,17 @@ public class RoleTest {
             p.picked = true;
         }
         w.startMatch();
+        // 摆成一个很小的圈，保证一开局就互相看见（否则随机出生点会让结果忽有忽无）
+        for (int i = 0; i < 8; i++) {
+            World.P p = w.players.get(i);
+            float a = (float) (Math.PI * 2 * i / 8);
+            p.x = (float) Math.cos(a) * 170f;
+            p.y = (float) Math.sin(a) * 170f;
+            p.hp = 100f;
+            p.alive = true;
+        }
+        java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
+        MapData.rebuildPatches();
         int n = (int) (sec / 0.0333f);
         for (int i = 0; i < n; i++) w.update(0.0333f);
         float d = 0f;

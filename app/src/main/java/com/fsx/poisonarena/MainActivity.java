@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     boolean menuAlive;
     LinearLayout onlineRooms;
     TextView onlineStatus;
+    Runnable roomPoll;
     String onlineRoom = "";
 
     TextView lobbyPlayers, lobbyInfo, lobbyHint, modeLabel;
@@ -280,7 +281,9 @@ public class MainActivity extends Activity {
         final LinearLayout box = onlineRooms;
         final TextView status = onlineStatus;
         if (box == null) return;
-        status.setText("连接中…");
+        if (roomPoll != null) ui.removeCallbacks(roomPoll);
+        boolean first = status.getText().toString().equals("连接中…");
+        if (first || status.getText().length() == 0) status.setText("连接中…");
         new Thread(new Runnable() {
             public void run() {
                 List<ArenaApi.Room> rs = null;
@@ -315,9 +318,14 @@ public class MainActivity extends Activity {
                         if (fr.isEmpty()) {
                             box.addView(Ui.text(MainActivity.this,
                                     "现在没有开着的房间，先去局域网打一局", 12, 0xFF9AA4B2, false));
-                            return;
+                        } else {
+                            for (final ArenaApi.Room r : fr) box.addView(roomRow(r));
                         }
-                        for (final ArenaApi.Room r : fr) box.addView(roomRow(r));
+                        // 首页 6 秒轮一次，房间状态自己会变（离开首页就停）
+                        roomPoll = new Runnable() {
+                            public void run() { if (menuAlive) loadRooms(); }
+                        };
+                        ui.postDelayed(roomPoll, 6000);
                     }
                 });
             }
@@ -350,7 +358,7 @@ public class MainActivity extends Activity {
         btn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (r.state != 0) {
-                    toast("这局正在进行，等回到大厅再进（约 " + Math.max(10, 40 - r.time) + " 秒）");
+                    toast("这局正在进行，等它打完回大厅再进");
                     loadRooms();
                     return;
                 }
