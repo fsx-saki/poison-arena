@@ -24,20 +24,29 @@ public class World {
             SP_SAUCE = 5, SP_DISARM = 6, SP_SHOUT = 7, SP_HISS = 8,
             SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12, SP_SLASH = 13;
 
-    /** 梗角色贴图（drawable-nodpi 里的资源名），下标 = 角色 id - 7 */
+    /** 梗角色贴图（drawable-nodpi 里的资源名）。奶蛙不在 7~14 的连续段里，用 memeIndex 映射。 */
     public static final String[] MEME_PIC = {
             "meme_jiangbanya", "meme_suanniao", "meme_dagou", "meme_hajimi",
-            "meme_dingdongji", "meme_kunkun", "meme_gugugaga", "meme_dafeiyu"
+            "meme_dingdongji", "meme_kunkun", "meme_gugugaga", "meme_dafeiyu",
+            "meme_naiwa"
     };
 
-    public static boolean isMeme(int w) {
+    /** 角色 id → MEME_PIC 下标；不是贴图角色返回 -1。 */
+    public static int memeIndex(int w) {
         int k = Math.abs(w) % WEAPONS.length;
-        return k >= W_SAUCE && k - W_SAUCE < MEME_PIC.length;
+        if (k == W_FROG) return MEME_PIC.length - 1;
+        int i = k - W_SAUCE;
+        if (i >= 0 && i < MEME_PIC.length - 1) return i;
+        return -1;
+    }
+
+    public static boolean isMeme(int w) {
+        return memeIndex(w) >= 0;
     }
 
     public static String memePic(int w) {
-        int k = Math.abs(w) % WEAPONS.length;
-        return MEME_PIC[Math.max(0, Math.min(MEME_PIC.length - 1, k - W_SAUCE))];
+        int i = memeIndex(w);
+        return i < 0 ? MEME_PIC[0] : MEME_PIC[i];
     }
 
     public static final class Weapon {

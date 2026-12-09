@@ -36,7 +36,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.2.0";
+    public static final String VERSION = "v2.2.1";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -1327,7 +1327,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 大立绘：用几何图形画一个和游戏里同款的角色（无图片资源） */
+    /** 大立绘：梗角色优先用贴图；无贴图时用几何图形。 */
     static class PortraitView extends View {
         int kind = 0;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1404,32 +1404,6 @@ public class MainActivity extends Activity {
         void drawBody(Canvas c, float cx, float by, float u, int col, long now) {
             int headCol = lerpColor(col, 0xFFFFFFFF, 0.34f);
             int dark = 0xFF11161D;
-
-            if (kind == World.W_FROG) {
-                // 奶蛙：黄色圆胖身体 + 绿色大眼 + 咧嘴笑
-                int skin = 0xFFFFE066;
-                rr(c, cx - u * 1.15f, by - u * 1.62f, cx + u * 1.15f, by, u * 1.10f, skin);
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(0xFFFFF3BF);
-                rect.set(cx - u * 0.68f, by - u * 1.06f, cx + u * 0.68f, by - u * 0.10f);
-                c.drawOval(rect, p);
-                float ey = by - u * 1.66f, ed = u * 0.52f, er = u * 0.40f;
-                circle(c, cx - ed, ey, er, 0xFF7AC943);
-                circle(c, cx + ed, ey, er, 0xFF7AC943);
-                circle(c, cx - ed, ey, er * 0.54f, 0xFFFFFFFF);
-                circle(c, cx + ed, ey, er * 0.54f, 0xFFFFFFFF);
-                circle(c, cx - ed + er * 0.14f, ey, er * 0.25f, 0xFF10240C);
-                circle(c, cx + ed + er * 0.14f, ey, er * 0.25f, 0xFF10240C);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(u * 0.075f);
-                p.setColor(0xFF402E0A);
-                rect.set(cx - u * 0.50f, by - u * 0.96f, cx + u * 0.50f, by - u * 0.42f);
-                c.drawArc(rect, 16f, 148f, false, p);
-                // 两只小手
-                circle(c, cx - u * 1.14f, by - u * 0.62f, u * 0.16f, skin);
-                circle(c, cx + u * 1.14f, by - u * 0.62f, u * 0.16f, skin);
-                return;
-            }
 
             // 腿
             rr(c, cx - u * 0.44f, by - u * 0.64f, cx - u * 0.06f, by, u * 0.16f,
@@ -1549,7 +1523,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 角色卡左侧的小圆图标（用几何图形区分角色，不依赖图片） */
+    /** 角色卡左侧的小圆图标：有贴图用贴图，否则用几何图形。 */
     static class RoleIcon extends View {
         int kind;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);

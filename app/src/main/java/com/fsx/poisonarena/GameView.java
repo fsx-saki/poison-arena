@@ -1627,44 +1627,6 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         if (World.isMeme(kind)) {
             drawMemeSprite(c, kind, pxs, pys, rr, alive, sn.facing[i]);
             if (kind == World.W_FISH && alive) drawFishWeapon(c, sn, i, pxs, pys, rr);
-        } else if (kind == World.W_FROG) {
-            // 奶蛙：黄色圆胖身体 + 绿色大眼睛 + 咧嘴笑（网络那个魔性形象，不是青蛙）
-            float bw = rr * 1.30f, bhh = bh * 1.02f;
-            int skin = alive ? 0xFFFFE066 : 0xFF5A5A55;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(skin);
-            rect.set(pxs - bw, pys - bhh, pxs + bw, pys + rr * 0.10f);
-            c.drawRoundRect(rect, rr * 0.95f, rr * 0.95f, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1.5f, 1.8f));
-            paint.setColor(0xCC4E3B10);
-            c.drawRoundRect(rect, rr * 0.95f, rr * 0.95f, paint);
-            // 肚皮
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(alive ? 0xFFFFF3BF : 0xFF6E6E66);
-            rect.set(pxs - bw * 0.60f, pys - bhh * 0.72f, pxs + bw * 0.60f, pys - rr * 0.06f);
-            c.drawOval(rect, paint);
-            // 两只绿色大眼
-            float eyeY = pys - bhh * 0.94f, eyeDx = bw * 0.44f, eyeR = rr * 0.40f;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(alive ? 0xFF7AC943 : 0xFF4F5A45);
-            c.drawCircle(pxs - eyeDx, eyeY, eyeR, paint);
-            c.drawCircle(pxs + eyeDx, eyeY, eyeR, paint);
-            paint.setColor(0xFFFFFFFF);
-            c.drawCircle(pxs - eyeDx, eyeY, eyeR * 0.55f, paint);
-            c.drawCircle(pxs + eyeDx, eyeY, eyeR * 0.55f, paint);
-            paint.setColor(0xFF10240C);
-            float lk = Math.min(1f, eyeR * 0.34f);
-            float lkx = (float) Math.cos(sn.facing[i]) * lk;
-            float lky = (float) Math.sin(sn.facing[i]) * lk * 0.5f;
-            c.drawCircle(pxs - eyeDx + lkx, eyeY + lky, eyeR * 0.24f, paint);
-            c.drawCircle(pxs + eyeDx + lkx, eyeY + lky, eyeR * 0.24f, paint);
-            // 咧嘴笑
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(2f, 2.6f * s));
-            paint.setColor(0xDD402E0A);
-            rect.set(pxs - bw * 0.42f, pys - bhh * 0.62f, pxs + bw * 0.42f, pys - rr * 0.16f);
-            c.drawArc(rect, 20f, 140f, false, paint);
         } else {
             paint.setStyle(Paint.Style.FILL);
             rect.set(pxs - rr * 0.86f * bodyW, pys - bh, pxs + rr * 0.86f * bodyW, pys);
@@ -1814,7 +1776,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
 
     void drawMemeSprite(Canvas c, int kind, float pxs, float pys, float rr,
                         boolean alive, float facing) {
-        int idx = kind - World.W_SAUCE;
+        int idx = World.memeIndex(kind);
         if (idx < 0 || idx >= memeBmp.length) return;
         Bitmap bm = memeBmp[idx];
         if (bm == null || bm.isRecycled()) return;

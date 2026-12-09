@@ -30,10 +30,11 @@ PRESETS = [
     ("/home/fsx/素材/酱板鸭.png", "jiangbanya"),
     ("/home/fsx/素材/咕咕嘎嘎.png", "gugugaga"),
     ("/home/fsx/素材/大肥鱼.png", "dafeiyu"),
+    ("/home/fsx/素材/奶蛙.png", "naiwa"),
 ]
 _session = None
 # 绿幕/白底分辨不出来的（雪地白企鹅、庭院石板）强制走模型
-FORCE_MODEL = {"gugugaga"}
+FORCE_MODEL = {"gugugaga", "naiwa"}
 
 
 # ---------- 抠图 ----------
@@ -228,6 +229,8 @@ def process(src, slug, preview=False):
         mask = mask & ~((b > r + 14) & (b > g + 6) & (v < 120))          # 夜色
     if slug == "jiangbanya":
         mask = mask & ~((sat < 14) & (v > 158) & (r > 135))              # 灰白地面
+    if slug == "naiwa":
+        mask = mask & ~((sat < 28) & (v > 220))                          # 腿间白缝 + 地面阴影
     if slug in ERASE:
         h, w = mask.shape
         x0, y0, x1, y1 = ERASE[slug]
