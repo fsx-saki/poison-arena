@@ -36,7 +36,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.5.5";
+    public static final String VERSION = "v2.5.6";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -776,15 +776,28 @@ public class MainActivity extends Activity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER_HORIZONTAL);
+        // 左半边：大立绘 + 右侧信息栏（信息多了可以滚，立绘始终在）
+        LinearLayout heroRow = new LinearLayout(this);
+        heroRow.setOrientation(LinearLayout.HORIZONTAL);
+        left.addView(heroRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         portrait = new PortraitView(this);
         portrait.setKind(selKind);
-        left.addView(portrait, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        heroRow.addView(portrait, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 0.80f));
+
+        ScrollView infoScroll = new ScrollView(this);
+        infoScroll.setFillViewport(false);
+        infoScroll.setVerticalScrollBarEnabled(true);
+        infoScroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
         selectInfo = new LinearLayout(this);
         selectInfo.setOrientation(LinearLayout.VERTICAL);
-        selectInfo.setPadding(0, Ui.dp(this, 4), 0, 0);
-        left.addView(selectInfo, new LinearLayout.LayoutParams(
+        selectInfo.setPadding(Ui.dp(this, 6), Ui.dp(this, 2), 0, Ui.dp(this, 2));
+        infoScroll.addView(selectInfo, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        heroRow.addView(infoScroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1.46f));
         TextView sumLbl = Ui.text(this, "召唤师技能", 12, 0xFF8FA2B5, false);
         sumLbl.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 3));
         left.addView(sumLbl);
@@ -910,58 +923,216 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 左下角：名字 + 定位 + 三条数值 */
+    /** 左下角：名字 + 普攻数值 + 命中效果 + 技能数值 + 被动（不画意义不明的条条） */
     void buildInfo(int kind, boolean locked) {
         World.Weapon w = World.WEAPONS[kind];
+        Skill sk = Skills.of(kind);
         selectInfo.removeAllViews();
         int col = roleColor(kind);
 
-        LinearLayout nm = new LinearLayout(this);
-        nm.setOrientation(LinearLayout.HORIZONTAL);
-        nm.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = Ui.text(this, w.name, 27, col, true);
-        nm.addView(name);
-        if (locked) {
-            TextView tag = Ui.text(this, "  已锁定", 13, 0xFF3DDC84, true);
-            nm.addView(tag);
+        // 图标 + 名字 + 定位
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        RoleIcon icon = new RoleIcon(this);
+        icon.kind = kind;
+        head.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34)));
+        LinearLayout ncol = new LinearLayout(this);
+        ncol.setOrientation(LinearLayout.VERTICAL);
+        ncol.setPadding(Ui.dp(this, 7), 0, 0, 0);
+        LinearLayout nmRow = new LinearLayout(this);
+        nmRow.setOrientation(LinearLayout.HORIZONTAL);
+        nmRow.setGravity(Gravity.CENTER_VERTICAL);
+        nmRow.addView(Ui.text(this, w.name, 21, col, true));
+        nmRow.addView(Ui.text(this, "  " + shortDesc(kind), 10, 0xFF8FA2B5, false));
+        if (locked) nmRow.addView(Ui.text(this, "  已锁定", 10, 0xFF3DDC84, true));
+        ncol.addView(nmRow);
+        ncol.addView(Ui.text(this, fireModeText(kind), 10, 0xFF7BD88F, false));
+        head.addView(ncol);
+        selectInfo.addView(head);
+
+        // ---- 普攻数值：两列 ----
+        addSectionTitle("普攻", 0xFFEDF3F9);
+        String dmgText = w.pellets > 1
+                ? num(w.dmg * w.pellets) + "（" + w.pellets + "×" + num(w.dmg) + "）"
+                : num(w.dmg);
+        String cdText = num(w.cd) + "s/次" + (w.windup > 0.01f ? "（起手 " + num(w.windup) + "s）" : "");
+        addStatPair("伤害", dmgText, "出手", cdText);
+        String speedText = w.speed > 0f ? String.valueOf((int) w.speed) : "近身";
+        addStatPair("射程", rangeText(w), "弹速", speedText);
+        String extra = "";
+        if (w.knock > 0f) extra += "击退 " + num(w.knock / 2f);
+        if (w.pierce > 0) extra += (extra.isEmpty() ? "" : " · ") + "穿透 " + w.pierce + " 人";
+        if (!extra.isEmpty()) addNoteQuiet(extra);
+        addNote(w.desc);
+
+        // ---- 技能 ----
+        addSectionTitle("技能 · " + sk.name + "（" + (int) sk.cd + " 秒）", 0xFFFFC857);
+        addNote(sk.desc);
+        addSkillNumbers(sk);
+
+        // ---- 补充 ----
+        String hit = hitText(kind);
+        if (hit != null) addNote("命中：" + hit);
+        String pas = passiveText(kind);
+        if (pas != null) addNote("被动：" + pas);
+    }
+
+    /** 普攻的出手方式，一句话说清 */
+    String fireModeText(int kind) {
+        World.Weapon w = World.WEAPONS[kind];
+        if (w.auto) {
+            if (w.special == World.SP_OIL) return "按住一直喷";
+            if (w.special == World.SP_HISS) return "按住一直哈";
+            return "按住连射";
         }
-        selectInfo.addView(nm);
-
-        TextView desc = Ui.text(this, w.desc, 13, 0xFFA9B7C6, false);
-        desc.setLineSpacing(Ui.dp(this, 1), 1f);
-        selectInfo.addView(desc);
-        selectInfo.addView(Ui.spacer(this, 6));
-
-        float dmgScore = Math.min(1f, w.dmg * Math.max(1, w.pellets) / 34f);
-        float rateScore = Math.min(1f, 0.55f / Math.max(0.08f, w.cd));
-        float rangeScore;
-        if (w.special == World.SP_WAVE) rangeScore = 0.46f;
-        else if (w.special == World.SP_LOB) rangeScore = 0.62f;
-        else rangeScore = Math.min(1f, w.speed * w.life / 950f);
-        selectInfo.addView(statBar("伤害", dmgScore, kind), barLp());
-        selectInfo.addView(statBar("攻速", rateScore, kind), barLp());
-        selectInfo.addView(statBar("射程", rangeScore, kind), barLp());
-        selectInfo.addView(Ui.spacer(this, 4));
-        TextView sk = Ui.text(this, "技能 · " + World.SKILL_NAME[kind] + "："
-                + World.SKILL_DESC[kind] + "（" + (int) World.SKILL_CD[kind] + "s）",
-                12, 0xFFFFC857, false);
-        sk.setLineSpacing(Ui.dp(this, 1), 1f);
-        selectInfo.addView(sk);
+        if (w.special == World.SP_WAVE) return "按住蓄力，松手推波";
+        if (w.special == World.SP_SHOUT) return "按住蓄力，松手汪";
+        if (w.special == World.SP_SLASH) return "按住蓄力，松手挥";
+        if (w.special == World.SP_LOB) return "拖动定落点，松手扔";
+        return "松手打一发";
     }
 
-    LinearLayout.LayoutParams barLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 24));
-        lp.topMargin = Ui.dp(this, 3);
-        return lp;
+    String num(float v) {
+        if (Math.abs(v - Math.round(v)) < 0.01f) return String.valueOf((int) Math.round(v));
+        return String.format(java.util.Locale.US, "%.2f", v).replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 
-    View statBar(String label, float v, int kind) {
-        StatBar b = new StatBar(this);
-        b.label = label;
-        b.value = Math.max(0.06f, Math.min(1f, v));
-        b.color = roleColor(kind);
-        return b;
+    /** 普攻射程：投掷/冲击波写区间，其余按弹速 × 存活算 */
+    String rangeText(World.Weapon w) {
+        if (w.special == World.SP_LOB) return "220 ~ 520（摇杆控制）";
+        if (w.special == World.SP_WAVE) return "250 ~ 500（蓄力）";
+        if (w.aoeR > 0f && w.speed <= 0f) return (int) w.aoeR + "（范围）";
+        if (w.speed <= 0f) return (int) w.aoeR + "（近身）";
+        return String.valueOf((int) (w.speed * w.life));
+    }
+
+    /** 普攻命中之后到底会发生什么 */
+    String hitText(int kind) {
+        World.Weapon w = World.WEAPONS[kind];
+        switch (w.special) {
+            case World.SP_LOB:
+                return "落点爆炸，半径 " + (int) w.aoeR + "，范围内全吃 " + num(w.dmg) + " 伤并击退 " + num(w.knock) + "。";
+            case World.SP_BURN:
+                return "火球命中（或撞墙、飞完射程）留一片火场：半径 96，2.4 秒内每 0.4 秒烧 5 点。";
+            case World.SP_WAVE:
+                return "扇形冲击波只打正面，身后和侧面不吃；伤害和击退都随蓄力变强。";
+            case World.SP_MARK:
+                return "圣光本身不掉血，只给对手挂 1 层「审判」，叠到 3 层引爆 34 伤；举盾也挡不住。";
+            case World.SP_OIL:
+                return "每发 3 伤，不会被敌人挡住（一串穿过去），打中的减速 1.8 秒。";
+            case World.SP_DISARM:
+                return "蒜头弹本身不掉血，命中直接缴械 1 秒：这 1 秒里对方普攻和技能都按不出来。";
+            case World.SP_SHOUT:
+                return "命中叠 1 层（3 秒内有效），叠满 3 层后下一声变爆发：半径 280、24 伤、击退 110，并打断对方前摇。";
+            case World.SP_HISS:
+                return "0.5 秒内连续命中越哈越疼，每层 +50%（最多 5 层）；哈满 3 下再哈一次会「炸毛」，半径 200 炸 18 伤并把自己弹开。";
+            case World.SP_TWIN:
+                return "召一只虚影：跟你跑、按你的朝向打小音波，5 秒，0.5s 冷却，最多 5 只（虚影打中也算）。";
+            case World.SP_BALL:
+                return "篮球撞墙反弹（最多 2 次），每弹一次伤害 +15%；球钻进墙里会直接消失。";
+            case World.SP_DASH:
+                return "滑铲撞到人 8 伤 + 眩晕 1.5 秒 + 减速，滑铲期间自己无敌。";
+            case World.SP_SLASH:
+                return "蓄得越久范围越大、伤害越高；挥砍瞬间还会朝摇杆方向挪半步。";
+            default:
+                return w.knock > 0f ? "命中把人推开 " + num(w.knock / 2f) + "。" : null;
+        }
+    }
+
+    /** 角色被动（有才显示） */
+    String passiveText(int kind) {
+        switch (kind) {
+            case World.W_SAUCE: return "第一次被击杀不会死，原地爬起来（30 血 + 1.2 秒无敌），同时照出全场敌人；第二次才真死。";
+            case World.W_GARLIC: return "身边 240 内的敌人开枪间隔 ×1.15（射速变慢）；自己受到的伤害 -20%。";
+            case World.W_HAJIMI: return "基础移速 +10%，在草丛里再 +15%。";
+            case World.W_PENGUIN: return "谁打它，谁眼前一黑 0.5 秒（屏幕变黑）。";
+            case World.W_FISH: return "满血泡在水里会攒白色临时血（最多 40），先扣临时血；出水、挥砍、挨打都会慢慢掉。";
+            case World.W_PRIEST: return "每 1.25 秒给自己回 4 血；敌人贴到 132 内自动敲晕 0.8 秒（5 秒冷却）。";
+            case World.W_PING: return "每 6 秒鸣笛：420 内敌人暴露 1.2 秒。";
+            default: return null;
+        }
+    }
+
+    void addSkillNumbers(Skill s) {
+        StringBuilder sb = new StringBuilder();
+        if (s.has(Skill.E_DMG) && s.dmg > 0f) {
+            String v = s.shots > 1 ? num(s.dmg * s.shots) + "（" + s.shots + " 发）" : num(s.dmg);
+            append(sb, "伤害 " + v);
+        }
+        if (s.range > 0f) append(sb, "范围 " + (int) s.range);
+        if (s.flyT > 0f) append(sb, "起飞 " + num(s.flyT) + " 秒（穿墙+加速）");
+        if (s.has(Skill.E_HEAL) && s.heal > 0f) append(sb, "回血 " + (int) s.heal);
+        if (s.has(Skill.E_SLOW) && s.slowT > 0f) append(sb, "减速 " + num(s.slowT) + " 秒");
+        if (s.has(Skill.E_STUN) && s.stunT01 > 0) append(sb, "眩晕 " + num(s.stunT01 / 100f) + " 秒");
+        if (s.has(Skill.E_DISARM) && s.disarmT01 > 0) append(sb, "缴械 " + num(s.disarmT01 / 100f) + " 秒");
+        if (s.has(Skill.E_MARK) && s.mark > 0) append(sb, "印记 " + s.mark + " 层");
+        if (s.has(Skill.E_REVEAL) && s.revealT > 0f) append(sb, "显形 " + num(s.revealT) + " 秒");
+        if (s.zoneR > 0f) append(sb, "留地 " + (int) s.zoneR + " / " + num(s.zoneT) + " 秒");
+        if (s.pierce > 0) append(sb, "穿透 " + s.pierce + " 人");
+        if (s.bounce > 0) append(sb, "反弹 " + s.bounce + " 次");
+        if (s.knock > 0f) append(sb, "击退 " + num(s.knock / 2f));
+        if (sb.length() > 0) {
+            TextView t = Ui.text(this, sb.toString(), 10, 0xFFDCE6F2, true);
+            selectInfo.addView(t);
+        }
+    }
+
+    void append(StringBuilder sb, String part) {
+        if (sb.length() > 0) sb.append(" · ");
+        sb.append(part);
+    }
+
+    /** 一行两组「标签 数值」，用来省竖排空间 */
+    void addStatPair(String l1, String v1, String l2, String v2) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(statCell(l1, v1), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(statCell(l2, v2), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        selectInfo.addView(row);
+    }
+
+    View statCell(String label, String value) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        TextView l = Ui.text(this, label, 10, 0xFF8FA2B5, false);
+        TextView v = Ui.text(this, value, 10, 0xFFDCE6F2, true);
+        c.addView(l, new LinearLayout.LayoutParams(Ui.dp(this, 30), ViewGroup.LayoutParams.WRAP_CONTENT));
+        c.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return c;
+    }
+
+    void addNoteQuiet(String text) {
+        TextView t = Ui.text(this, text, 10, 0xFF8FA2B5, false);
+        selectInfo.addView(t);
+    }
+
+    void addSectionTitle(String text, int color) {
+        TextView t = Ui.text(this, text, 11, color, true);
+        t.setPadding(0, Ui.dp(this, 3), 0, 0);
+        selectInfo.addView(t);
+    }
+
+    /** 一行「左边标签，右边数值」 */
+    void addStatRow(String label, String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView l = Ui.text(this, label, 11, 0xFF8FA2B5, false);
+        TextView v = Ui.text(this, value, 11, 0xFFDCE6F2, true);
+        v.setGravity(Gravity.RIGHT);
+        row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        selectInfo.addView(row);
+    }
+
+    /** 一段说明文字 */
+    void addNote(String text) {
+        TextView t = Ui.text(this, text, 9, 0xFFA9B7C6, false);
+        t.setLineSpacing(0f, 0.96f);
+        selectInfo.addView(t);
     }
 
     /** 右侧一张角色卡（图标 + 名字 + 一句话 + 已选标记） */
