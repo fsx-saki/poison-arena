@@ -17,7 +17,8 @@ public final class Snap {
     public float[] aX = new float[MAXA], aY = new float[MAXA];
     public float[] aAng = new float[MAXA], aR = new float[MAXA];
     public float[] aHalf = new float[MAXA], aT = new float[MAXA];
-    public int scoreA, scoreB; // 据点比分
+    public int scoreA, scoreB; // 据点模式：前两名（老客户端对照用）
+    public short[] cap = new short[Proto.MAXP];   // 据点：每人自己的分
     public float zoneX, zoneY, zoneR;
     public float[] respawnT = new float[Proto.MAXP];
     public byte[] team = new byte[Proto.MAXP];

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>玩法与规则 · 神人与入机</title>
+<meta name="description" content="《神人vs入机》玩法说明：在线房间与局域网开房、选人、操作、四种模式、十五个角色、召唤师技能与服务器架构。">
+<meta name="theme-color" content="#F4EFE4">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/serif-sc-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/kai-sc.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=12">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body class="page-game">
+
+<a class="skip" href="#main">跳到正文</a>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="bar" id="bar">
+  <a class="bar-brand" href="./">
+    <span class="bar-name">神人与入机</span>
+    <span class="seal" aria-hidden="true">記</span>
+  </a>
+  <nav class="bar-nav" aria-label="页面">
+    <a href="./">卷首</a>
+    <a href="#modes">模式</a>
+    <a href="#roles">角色</a>
+    <a href="#online">运行</a>
+    <a class="bar-cta" href="https://github.com/fsx-saki/poison-arena/releases/latest" rel="noopener">下载</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="g-hero wrap">
+  <p class="g-kicker"><a href="./">← 卷首</a></p>
+  <h1 class="g-title">玩法与规则</h1>
+  <p class="g-lead">
+    2.5D 俯视射击，2–8 人。地图为方格，散布草丛与水域，毒圈持续收缩。每个角色的开火方式不同，另带一个主动技能、一个召唤师技能。
+    局域网开房不依赖外网，房主手机即服务端；也可直接进入服务器上的公开房。
+  </p>
+  <div class="g-facts">
+    <div><dt>人数</dt><dd>2–8</dd></div>
+    <div><dt>角色</dt><dd>十五</dd></div>
+    <div><dt>模式</dt><dd>四种</dd></div>
+    <div><dt>依赖</dt><dd>无</dd></div>
+  </div>
+</section>
+
+<section class="g-sec wrap" id="flow">
+  <header class="g-head r">
+    <span class="g-num">一</span>
+    <h2>入局</h2>
+  </header>
+  <div class="g-cols">
+    <article class="g-card r">
+      <h3>在线房间</h3>
+      <p>首页列出服务器上的公开房，点「进入」加入。房间正在对局时，需等这一局结束；回首页刷新可看到新状态。</p>
+      <p class="g-small">手机通过 WebSocket 接入，服务端权威模拟，与局域网使用同一套协议。</p>
+    </article>
+    <article class="g-card r" style="--d:.05s">
+      <h3>局域网开房</h3>
+      <p>同一 WiFi 下由一人建房，大厅显示本机 IP。其他人点「加入房间」会自动搜到；搜不到时手输 IP。</p>
+      <p class="g-small">游戏走 TCP 45455，发现走 UDP 45454。部分校园或企业 WiFi 会隔离客户端，手输 IP 通常仍可连。</p>
+    </article>
+    <article class="g-card r" style="--d:.1s">
+      <h3>单机训练营</h3>
+      <p>首页另设入口。进入后自动建房，场中一个三百血木桩，技能无冷却，不缩圈也不结束。</p>
+      <p class="g-small">木桩倒下一点五秒后原地满血复活，适合练手感。</p>
+    </article>
+  </div>
+
+  <ol class="g-steps r">
+    <li><b>准备</b><span>大厅里每人点准备，机器人自动就绪；全员准备后进入选人界面。</span></li>
+    <li><b>选人</b><span>点卡是预览，再点「确定」才锁定；召唤师技能四选一，锁定后不能改。</span></li>
+    <li><b>开打</b><span>全员确定后倒计时三秒。一局结束回大厅，重新准备与选人。</span></li>
+  </ol>
+</section>
+
+<section class="g-sec wrap" id="control">
+  <header class="g-head r">
+    <span class="g-num">二</span>
+    <h2>操作</h2>
+  </header>
+  <div class="g-table r">
+    <div class="g-row g-row-head"><span>操作</span><span>说明</span></div>
+    <div class="g-row"><span>左半屏拖动</span><span>移动。动态摇杆，按下即出现。</span></div>
+    <div class="g-row"><span>右半屏拖动 / 普攻键</span><span>瞄准并普攻。按住后可拖动选方向；步枪类按住连射，其余松手开火。</span></div>
+    <div class="g-row"><span>技能键</span><span>按住拖动时，地面显示本次作用范围，松手朝该方向释放；轻点按当前朝向。</span></div>
+    <div class="g-row"><span>召唤师键</span><span>盾 / 闪 / 疗 / 晕。同样可拖动选方向；闪为位移条，晕为一百八十范围的圆。</span></div>
+  </div>
+  <p class="g-note r">普攻与技能都先按住预览范围，松手才释放。</p>
+</section>
+
+<section class="g-sec wrap" id="modes">
+  <header class="g-head r">
+    <span class="g-num">三</span>
+    <h2>模式</h2>
+  </header>
+  <div class="g-modes">
+    <article class="g-mode r">
+      <h3>毒圈乱斗</h3>
+      <p>缩圈，六个阶段，活到最后。排名按存活时间与伤害合计。</p>
+    </article>
+    <article class="g-mode r" style="--d:.04s">
+      <h3>无限复活</h3>
+      <p>阵亡后三秒原地复活，一百五十秒内比击杀数。</p>
+    </article>
+    <article class="g-mode r" style="--d:.08s">
+      <h3>训练营</h3>
+      <p>一个木桩，无限冷却，不缩圈、不结束。</p>
+    </article>
+    <article class="g-mode r" style="--d:.12s">
+      <h3>据点争夺</h3>
+      <p>两队抢中心圈，站住每秒加十分，先到六十分或时间到结束。</p>
+    </article>
+  </div>
+</section>
+
+<section class="g-sec wrap" id="roles">
+  <header class="g-head r">
+    <span class="g-num">四</span>
+    <h2>角色</h2>
+  </header>
+  <ul class="roles" id="roles-list"></ul>
+
+  <div class="g-summoner r">
+    <h3>召唤师技能</h3>
+    <div class="chips">
+      <span><b>盾</b>三秒无敌 · 15s</span>
+      <span><b>闪</b>瞬移二百六十 · 20s</span>
+      <span><b>疗</b>回四十血 · 25s</span>
+      <span><b>晕</b>一百八十范围 1.2s · 22s</span>
+    </div>
+  </div>
+</section>
+
+<section class="g-sec wrap" id="online">
+  <header class="g-head r">
+    <span class="g-num">五</span>
+    <h2>运行</h2>
+    <p class="g-sub">游戏逻辑没有搬进浏览器。权威模拟仍是同一份 Java，以无头模式运行在服务器上。</p>
+  </header>
+
+  <div class="g-arch r">
+    <div class="g-arch-line">
+      <span>手机</span><i>WS</i><span>nginx</span><i>→</i><span>网关</span><i>→</i><span>房间进程</span>
+    </div>
+    <p>
+      手机通过 WebSocket 接入 <code>/arena/ws</code>，经网关（<code>127.0.0.1:18090</code>）转到房间进程。
+      帧协议仍是原来的「四字节长度 + 一字节类型」，手感、预测与插值未改。
+    </p>
+    <p>
+      官网观战由 Java 侧直接产出 JSON（10 Hz；换图时才带 base64 地图）。网关只转发字节，不解析游戏协议。
+    </p>
+  </div>
+
+  <div class="g-cols">
+    <article class="g-card r">
+      <h3>一房间一进程</h3>
+      <p>地图存放在静态字段中，两个房间放进同一个 JVM 会互相覆盖。因此每个房间单独一个 systemd 服务，各占约七十五兆内存。</p>
+    </article>
+    <article class="g-card r" style="--d:.05s">
+      <h3>两间公开房</h3>
+      <p>「毒圈乱斗·公开房」由机器人循环开局，官网观战一直有画面；「据点争夺·随时进」等真人点准备才开。</p>
+    </article>
+    <article class="g-card r" style="--d:.1s">
+      <h3>做不到的</h3>
+      <p>不支持断线重连；对局开始后无法加入，也没有排队。房间数固定，加房要加服务。</p>
+    </article>
+  </div>
+
+  <p class="g-note r">想看正在打的那一局：<a href="./#guan">卷首 · 观战</a>。</p>
+</section>
+
+<section class="g-sec wrap" id="get">
+  <header class="g-head r">
+    <span class="g-num">六</span>
+    <h2>取用</h2>
+  </header>
+  <div class="g-get r">
+    <a class="btn btn-main" href="https://github.com/fsx-saki/poison-arena/releases/latest" rel="noopener">
+      <span>下载 APK</span>
+      <small id="ver-badge">v2.0.1 · Android 5.0+</small>
+    </a>
+    <a class="btn btn-ghost" href="https://github.com/fsx-saki/poison-arena" rel="noopener">
+      <span>源码</span>
+      <small>GitHub · fsx-saki/poison-arena</small>
+    </a>
+  </div>
+
+  <details class="g-dev r">
+    <summary>构建与测试（给写代码的人）</summary>
+    <pre><code>export ANDROID_SDK_ROOT=$HOME/Android/Sdk
+./build.sh                 # aapt2 → javac → d8 → align → sign
+tools/logic-test.sh        # 纯逻辑回归，97 项
+server/build.sh            # 服务端 jar（javac --release 17）
+server/deploy.sh           # 同步 jar / 网关 / 官网，重启 systemd</code></pre>
+    <p>不需要 Gradle，也没有第三方依赖。构建只用 aapt2、javac、d8、zipalign、apksigner 五个工具。</p>
+  </details>
+</section>
+
+</main>
+
+<footer class="colophon">
+  <div class="wrap colo-grid">
+    <div class="colo-main">
+      <p class="colo-title">题跋</p>
+      <p class="colo-text">
+        此戏题为《神人 vs 入机》，取篇中二义：放者曰神人，守者曰入机。玩法之外的来处，见<a href="./">卷首</a>。
+      </p>
+    </div>
+    <nav class="colo-links" aria-label="站点">
+      <a href="./">卷首</a>
+      <a href="https://github.com/fsx-saki/poison-arena" rel="noopener">源码</a>
+      <a href="https://github.com/fsx-saki/poison-arena/releases" rel="noopener">版本记录</a>
+    </nav>
+  </div>
+  <div class="wrap colo-fine">
+    <p>纯 Java + Canvas，零第三方依赖。梗角色贴图来自网络，二次加工自用；特效部分来自 Kenney Particle Pack（CC0）。</p>
+    <p class="colo-mark"><span class="seal" aria-hidden="true">記</span>神人与入机</p>
+  </div>
+</footer>
+
+<script src="home.js?v=12" defer></script>
+<script src="live.js?v=12" defer></script>
+</body>
+</html>

@@ -370,7 +370,13 @@
     if (!showP) showEmpty(j.st === 0 ? '房间在等人，真人准备后开局' : '正在选角色');
     setText(el.hudState, `${STATE[j.st] || '—'}${j.cd ? ' · ' + j.cd + 's' : ''}`);
     let zoneTxt;
-    if (j.mode === 3) zoneTxt = `据点 ${j.sa} : ${j.sb}`;
+    if (j.mode === 3) {
+      let top = 0, who = '';
+      (Array.isArray(j.p) ? j.p : []).forEach((p) => {
+        if ((p.s || 0) > top) { top = p.s; who = p.n; }
+      });
+      zoneTxt = top > 0 ? `据点最高 ${top} 分 · ${who}` : '据点 0 分';
+    }
     else if (j.mode === 0 && j.st === 3) zoneTxt = j.ph === 1 ? `毒圈收缩中 ${j.pl}s` : `下一圈 ${j.pl}s`;
     else zoneTxt = MODE[j.mode] || '';
     setText(el.hudZone, zoneTxt);
@@ -403,8 +409,9 @@
 
   function renderBoard(j) {
     if (!el.score) return;
+    const cap = j.mode === 3;
     const players = (Array.isArray(j.p) ? j.p.slice() : [])
-      .sort((a, b) => (b.k - a.k) || (b.h - a.h));
+      .sort(cap ? (a, b) => (b.s - a.s) || (b.k - a.k) : (a, b) => (b.k - a.k) || (b.h - a.h));
     const alive = new Set();
     players.forEach((p, i) => {
       alive.add(p.i);
@@ -418,7 +425,7 @@
         it.bot.hidden = !p.b;
       }
       it.rk.textContent = String(i + 1);
-      it.kill.textContent = p.k + ' 杀';
+      it.kill.textContent = cap ? (p.s || 0) + ' 分' : p.k + ' 杀';
       it.bar.style.width = Math.max(0, Math.min(100, p.h)) + '%';
       it.li.classList.toggle('dead', !p.a);
       if (el.score.children[i] !== it.li) el.score.insertBefore(it.li, el.score.children[i] || null);
@@ -427,7 +434,7 @@
       if (!alive.has(id)) { it.li.remove(); boardNodes.delete(id); }
     }
     setText(el.boardTime, j.st === 3 ? `已进行 ${j.t}s` : (STATE[j.st] || ''));
-    setText(el.boardNote, j.mode === 3 ? '据点比分 ' + j.sa + ' : ' + j.sb : '按击杀排序');
+    setText(el.boardNote, cap ? '据点分排行 · 先到 60' : '按击杀排序');
   }
 
   function escapeHtml(s) {

@@ -692,6 +692,7 @@ public class GameServer implements Session {
                         .append(",\"n\":\"").append(esc(p.name)).append('"')
                         .append(",\"x\":").append(Math.round(p.x))
                         .append(",\"y\":").append(Math.round(p.y))
+                        .append(",\"s\":").append(p.capScore)
                         .append(",\"h\":").append(Math.round(p.hp))
                         .append(",\"a\":").append(p.alive ? 1 : 0)
                         .append(",\"k\":").append(p.kills)
@@ -824,6 +825,8 @@ public class GameServer implements Session {
         d.writeFloat(s.zoneX);
         d.writeFloat(s.zoneY);
         d.writeFloat(s.zoneR);
+        d.writeByte(s.n);
+        for (int i = 0; i < s.n; i++) d.writeShort(s.cap[i]);
     }
 
     public static void readSnap(DataInputStream d, Snap s) throws IOException {
@@ -937,6 +940,13 @@ public class GameServer implements Session {
         } catch (java.io.EOFException ignored) {
             s.mode = World.MODE_POISON;
         }
+        for (int i = 0; i < s.cap.length; i++) s.cap[i] = 0;
+        try {
+            int cn = d.readUnsignedByte();
+            for (int i = 0; i < cn && i < s.cap.length; i++) s.cap[i] = d.readShort();
+        } catch (java.io.EOFException ignored) {
+            // 老版本服务器不带个人据点分
+        }
         s.recvAt = System.currentTimeMillis();
     }
 
@@ -952,6 +962,8 @@ public class GameServer implements Session {
             d.writeShort(r.kills);
             d.writeByte(r.color);
         }
+        // 追加在末尾：据点分
+        for (int i = 0; i < n; i++) d.writeShort(rs.get(i).score);
     }
 
     public static List<Result> readResults(DataInputStream d) throws IOException {
@@ -966,6 +978,11 @@ public class GameServer implements Session {
             r.kills = d.readShort();
             r.color = d.readUnsignedByte();
             rs.add(r);
+        }
+        try {
+            for (Result r : rs) r.score = d.readShort();
+        } catch (java.io.EOFException ignored) {
+            // 老版本服务器不带据点分
         }
         return rs;
     }

@@ -219,6 +219,8 @@ public class World {
         public float fireCd;
         public boolean firePrev;    // 上一帧是否按住（松手边沿）
         public int dmg, kills;
+        public int capScore;        // 据点模式：自己站圈里攒的分
+        public float capAcc;        // 攒分的小数余量
         public float deathT;
         public float poisonAcc;
 
@@ -538,6 +540,10 @@ public class World {
     /** 一局打完回到大厅：清准备/选人状态 */
     public void backToLobby() {
         state = LOBBY;
+        // 回大厅就把上一局的比分/计时清掉，否则观战会看到大厅里挂着一个不动的旧比分
+        scoreA = scoreB = 0;
+        scoreAccA = scoreAccB = 0f;
+        time = 0;
         for (P p : players) {
             p.ready = p.bot;
             p.picked = false;
@@ -554,6 +560,8 @@ public class World {
             p.dashN = 0;
             p.reviveUsed = false;
             p.respawnT = 0f;
+            p.capScore = 0;
+            p.capAcc = 0f;
             p.reviveT = 0;
             p.invulT = 0;
             p.sumCd = 0;
@@ -629,7 +637,9 @@ public class World {
             p.hp = p.dummy ? 300f : 100f;
             p.dmg = 0;
             p.kills = 0;
-            p.team = i % 2;
+            p.capScore = 0;
+            p.capAcc = 0f;
+            p.team = i % 2;                 // 仅用于配色/出生点错开，不是分队
             p.respawnT = 0f;
             p.tempHp = 0f;
             p.fishCalm = 0f;
@@ -1893,10 +1903,12 @@ public class World {
 
     void respawn(P p) {
         if (mode == MODE_CAPTURE && !p.dummy) {
-            float baseX = p.team == 0 ? -250f : 250f;
+            // 单人模式：从据点外圈随机一处复活，谁也别想守着半边
             for (int tries = 0; tries < 30; tries++) {
-                float x = baseX + (float) (Math.random() - 0.5) * 90f;
-                float y = (float) (Math.random() - 0.5) * 320f;
+                double ang = Math.random() * Math.PI * 2;
+                float rr = zoneR + 140f + (float) Math.random() * 140f;
+                float x = zoneX + (float) Math.cos(ang) * rr;
+                float y = zoneY + (float) Math.sin(ang) * rr;
                 if (free(x, y)) { p.x = x; p.y = y; break; }
             }
             p.alive = true;
@@ -1949,27 +1961,29 @@ public class World {
     }
 
     void stepCapture(float dt) {
-        int a = 0, b = 0;
+        // 单人模式：站圈里就给自己攒分，1 秒 +1，谁先到 60 谁赢
+        int best = 0, second = 0;
         for (P p : players) {
             if (!p.alive || p.dummy) continue;
-            if (dist(p.x, p.y, zoneX, zoneY) > zoneR) continue;
-            if (p.team == 0) a++; else b++;
+            if (dist(p.x, p.y, zoneX, zoneY) <= zoneR) {
+                p.capAcc += dt;
+                if (p.capAcc >= 1f) {
+                    int add = (int) p.capAcc;
+                    p.capScore += add;
+                    p.capAcc -= add;
+                    scorePulse = 0.25f;
+                }
+            }
+            if (p.capScore > best) {
+                second = best;
+                best = p.capScore;
+            } else if (p.capScore > second) {
+                second = p.capScore;
+            }
         }
-        // 圈里有几个人就攒几份分：1 人 60 秒到 60，2 人 30 秒
-        if (a > 0) scoreAccA += dt * a;
-        if (b > 0) scoreAccB += dt * b;
-        if (scoreAccA >= 1f) {
-            int add = (int) scoreAccA;
-            scoreA += add;
-            scoreAccA -= add;
-            scorePulse = 0.25f;
-        }
-        if (scoreAccB >= 1f) {
-            int add = (int) scoreAccB;
-            scoreB += add;
-            scoreAccB -= add;
-            scorePulse = 0.25f;
-        }
+        // sa/sb 仍给老客户端留个“前两名”的对照，官网和本机 HUD 用每人自己的分
+        scoreA = best;
+        scoreB = second;
     }
 
     int aliveCount() {
@@ -1984,7 +1998,7 @@ public class World {
             return;
         }
         if (mode == MODE_TRAINING) return;             // 训练营不结束，自己点退出
-        if (scoreA >= 60 || scoreB >= 60 || time > MATCH_MAX) state = OVER;
+        if (scoreA >= 60 || time > MATCH_MAX) state = OVER;
     }
 
     /** 视野：不在草丛里谁都看得见；在草丛里只有同丛的人看得见（开枪会短暂暴露） */
@@ -2323,15 +2337,18 @@ public class World {
             r.name = p.name;
             r.damage = p.dmg;
             r.kills = p.kills;
+            r.score = p.capScore;
             r.color = p.color;
             r.survival = (p.alive || mode != MODE_POISON) ? time : p.deathT;
             rs.add(r);
         }
-        // 毒圈：存活时间优先；其它模式：击杀优先
-        final boolean byKill = mode != MODE_POISON;
+        // 毒圈：存活优先；据点：攒分优先；其它：击杀优先
+        final boolean byCap = mode == MODE_CAPTURE;
+        final boolean byKill = mode != MODE_POISON && !byCap;
         java.util.Collections.sort(rs, new java.util.Comparator<Result>() {
             @Override
             public int compare(Result a, Result b) {
+                if (byCap && a.score != b.score) return a.score > b.score ? -1 : 1;
                 if (byKill && a.kills != b.kills) return a.kills > b.kills ? -1 : 1;
                 if (Math.abs(a.survival - b.survival) > 0.02f)
                     return a.survival > b.survival ? -1 : 1;
@@ -2366,6 +2383,15 @@ public class World {
         s.mode = mode;
         s.scoreA = scoreA;
         s.scoreB = scoreB;
+        if (mode == MODE_CAPTURE) {          // 结算后 stepCapture 不再跑，这里保证显示的最高分是实时值
+            int best = 0, second = 0;
+            for (P p : players) {
+                if (p.capScore > best) { second = best; best = p.capScore; }
+                else if (p.capScore > second) second = p.capScore;
+            }
+            s.scoreA = best;
+            s.scoreB = second;
+        }
         s.zoneX = zoneX;
         s.zoneY = zoneY;
         s.zoneR = zoneR;
@@ -2389,6 +2415,7 @@ public class World {
             s.shield[i] = p.in.shield;
             s.dmg[i] = p.dmg;
             s.kills[i] = p.kills;
+            s.cap[i] = (short) Math.min(32767, p.capScore);
             s.color[i] = p.color;
             s.weapon[i] = p.weapon;
             s.reveal[i] = p.revealT > 0f;

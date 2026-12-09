@@ -2349,52 +2349,45 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         }
     }
 
-    int capA = -1, capB = -1;
-    float capPulseA, capPulseB;
+    int capMine = 0, capBest = -1;
+    float capPulse;
     final int[] capIdx = new int[Proto.MAXP];
 
-    /** 据点争夺：顶部大比分 + 右侧实时排行（按击杀、伤害） */
+    /** 据点争夺（单人）：自己的分 + 右侧按攒分排行 */
     void drawCaptureHud(Canvas c, Snap sn, int mi) {
-        final int colA = 0xFF4FD8FF, colB = 0xFFFF8A65;
-        if (capA < 0) { capA = sn.scoreA; capB = sn.scoreB; }
-        if (sn.scoreA != capA) { capA = sn.scoreA; capPulseA = 1f; }
-        if (sn.scoreB != capB) { capB = sn.scoreB; capPulseB = 1f; }
-        capPulseA = Math.max(0f, capPulseA - 0.02f);
-        capPulseB = Math.max(0f, capPulseB - 0.02f);
+        int mine = mi >= 0 ? sn.cap[mi] : 0;
+        int best = 0;
+        for (int i = 0; i < sn.n && i < Proto.MAXP; i++)
+            if (sn.cap[i] > best) best = sn.cap[i];
+        if (best != capBest && best != capMine) capPulse = 1f;
+        capMine = mine;
+        capBest = best;
+        capPulse = Math.max(0f, capPulse - 0.02f);
 
-        // 比分
         text.setTextAlign(Paint.Align.CENTER);
         text.setTextSize(11 * dp);
         text.setColor(0xFF7E8A96);
-        c.drawText("据点争夺", w / 2, 22 * dp, text);
+        c.drawText("据点争夺 · 单人", w / 2, 22 * dp, text);
         text.setTextSize(36 * dp);
-        text.setColor(colA);
-        c.drawText(String.valueOf(sn.scoreA), w / 2 - 54 * dp, 66 * dp, text);
-        text.setTextSize(26 * dp);
-        text.setColor(0xFF39434E);
-        c.drawText(":", w / 2, 62 * dp, text);
-        text.setTextSize(36 * dp);
-        text.setColor(colB);
-        c.drawText(String.valueOf(sn.scoreB), w / 2 + 54 * dp, 66 * dp, text);
+        text.setColor(0xFF4FD8FF);
+        c.drawText(String.valueOf(mi >= 0 ? capMine : best), w / 2, 66 * dp, text);
         text.setTextSize(11 * dp);
         text.setColor(0xFF8EE6FF);
-        c.drawText("站进圈里攒分，先到 60", w / 2, 84 * dp, text);
+        c.drawText(mi >= 0 ? "我的据点分，先到 60" : "场上最高分，先到 60", w / 2, 84 * dp, text);
 
-        // 双方进度条
+        // 自己的进度条
         float bw = 180 * dp, bx = w / 2 - bw / 2, by = 90 * dp, bh = 4 * dp;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0x33000000);
         c.drawRoundRect(bx, by, bx + bw, by + bh, bh / 2, bh / 2, paint);
-        float fa = Math.min(1f, sn.scoreA / 60f), fb = Math.min(1f, sn.scoreB / 60f);
-        paint.setColor(colA);
-        if (fa > 0) c.drawRoundRect(bx, by, bx + bw * fa, by + bh, bh / 2, bh / 2, paint);
-        paint.setColor(colB);
-        if (fb > 0) c.drawRoundRect(bx + bw * (1f - fb), by, bx + bw, by + bh, bh / 2, bh / 2, paint);
+        float f = Math.min(1f, (mi >= 0 ? capMine : best) / 60f);
+        paint.setColor(0xFF4FD8FF);
+        if (f > 0) c.drawRoundRect(bx, by, bx + bw * f, by + bh, bh / 2, bh / 2, paint);
 
-        // 排行：按击杀、伤害排序
+        // 排行：按据点分
         int n = Math.min(sn.n, Proto.MAXP);
         for (int i = 0; i < n; i++) capIdx[i] = i;
-        for (int i = 1; i < n; i++) {                 // 8 个人，插入排序够了
+        for (int i = 1; i < n; i++) {
             int v = capIdx[i], j = i - 1;
             while (j >= 0 && less(capIdx[j], v, sn)) {
                 capIdx[j + 1] = capIdx[j];
@@ -2408,25 +2401,26 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         text.setTextAlign(Paint.Align.RIGHT);
         text.setTextSize(10 * dp);
         text.setColor(0xFF6F7B88);
-        c.drawText("排行", right, rowY, text);
+        c.drawText("据点分", right, rowY, text);
         for (int i = 0; i < n && i < 8; i++) {
             int k = capIdx[i];
             float y = rowY + (i + 1) * rowH;
             boolean me = k == mi;
-            boolean ta = sn.team[k] == 0;
             text.setTextSize(12 * dp);
             text.setColor(me ? 0xFFFFFFFF : 0xFFC3CCD6);
             String nm = sn.name[k] == null ? "" : sn.name[k];
             if (nm.length() > 6) nm = nm.substring(0, 6) + "…";
-            c.drawText(nm + "  " + sn.kills[k] + "杀", right, y, text);
+            String row = nm + "  " + sn.cap[k] + "分";
+            c.drawText(row, right, y, text);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(ta ? colA : colB);
+            paint.setColor(0xFF000000 | (sn.color[k] & 0xFFFFFF));
             float dotR = 3f * dp;
-            c.drawCircle(right - text.measureText(nm + "  " + sn.kills[k] + "杀") - 9 * dp, y - 4 * dp, dotR, paint);
+            c.drawCircle(right - text.measureText(row) - 9 * dp, y - 4 * dp, dotR, paint);
         }
     }
 
     boolean less(int a, int b, Snap sn) {
+        if (sn.cap[a] != sn.cap[b]) return sn.cap[a] < sn.cap[b];
         if (sn.kills[a] != sn.kills[b]) return sn.kills[a] < sn.kills[b];
         return sn.dmg[a] < sn.dmg[b];
     }

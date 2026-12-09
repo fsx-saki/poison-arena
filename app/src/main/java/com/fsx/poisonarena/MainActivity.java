@@ -36,7 +36,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.1.0";
+    public static final String VERSION = "v2.1.1";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -1124,7 +1124,7 @@ public class MainActivity extends Activity {
 
         final LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.addView(resultHeader());
+        rows.addView(resultHeader(World.MODE_POISON));
         ScrollView sc = new ScrollView(this);
         sc.addView(rows);
         p.addView(sc, new LinearLayout.LayoutParams(
@@ -1167,13 +1167,14 @@ public class MainActivity extends Activity {
         resultPoll = new Runnable() {
             public void run() {
                 if (!resultShown) return;
+                Snap s = session.snap();
+                int md = s == null ? 0 : s.mode;
                 List<Result> rs = session.results();
                 if (rs != null) {
-                    fillResults(rows, rs, session.myId());
+                    fillResults(rows, rs, session.myId(), md);
                     hintRef.setText("");
                 }
                 // 房主点了再来一局 → 回大厅重新准备 / 选人
-                Snap s = session.snap();
                 if (s != null && s.state == World.LOBBY) {
                     resultShown = false;
                     inGame = false;
@@ -1187,7 +1188,7 @@ public class MainActivity extends Activity {
         ui.postDelayed(resultPoll, 200);
     }
 
-    LinearLayout resultHeader() {
+    LinearLayout resultHeader(int mode) {
         LinearLayout line = new LinearLayout(this);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setPadding(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), Ui.dp(this, 4));
@@ -1196,7 +1197,7 @@ public class MainActivity extends Activity {
         TextView nm = Ui.text(this, "玩家", 10, 0xFF6B7684, false);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        TextView st = Ui.text(this, "存活", 10, 0xFF6B7684, false);
+        TextView st = Ui.text(this, mode == World.MODE_CAPTURE ? "据点分" : "存活", 10, 0xFF6B7684, false);
         st.setWidth(Ui.dp(this, 74));
         TextView dm = Ui.text(this, "伤害", 10, 0xFF6B7684, false);
         dm.setWidth(Ui.dp(this, 62));
@@ -1210,9 +1211,9 @@ public class MainActivity extends Activity {
         return line;
     }
 
-    void fillResults(LinearLayout rows, List<Result> rs, int myId) {
+    void fillResults(LinearLayout rows, List<Result> rs, int myId, int mode) {
         rows.removeAllViews();
-        rows.addView(resultHeader());
+        rows.addView(resultHeader(mode));
         int rank = 1;
         for (Result r : rs) {
             LinearLayout line = new LinearLayout(this);
@@ -1224,7 +1225,8 @@ public class MainActivity extends Activity {
             TextView nm = Ui.text(this, r.name, 14, 0xFFE6EDF3, r.id == myId);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            TextView st = Ui.text(this, String.format("%.1fs", r.survival), 13, 0xFF8B97A6, false);
+            TextView st = Ui.text(this, mode == World.MODE_CAPTURE
+                    ? r.score + "分" : String.format("%.1fs", r.survival), 13, 0xFF8B97A6, false);
             st.setWidth(Ui.dp(this, 74));
             TextView dm = Ui.text(this, String.valueOf(r.damage), 13,
                     r.damage > 0 ? 0xFFE6EDF3 : 0xFF8B97A6, false);
