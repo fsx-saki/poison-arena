@@ -220,8 +220,8 @@ server/deploy.sh             # 同步 jar / 网关 / 官网，装 systemd，重�
 
 ```bash
 export ANDROID_SDK_ROOT=$HOME/Android/Sdk
-./build.sh          # 产出 poison-arena.apk（debug 签名）
-adb install -r poison-arena.apk
+./build.sh          # 产出 神人vs入机.apk（debug 签名）
+adb install -r 神人vs入机.apk
 ```
 
 脚本流程：`aapt2 compile/link → javac(源码+R.java) → d8 → zip classes.dex → zipalign → apksigner`。

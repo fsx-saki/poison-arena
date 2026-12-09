@@ -12,7 +12,7 @@ if [ ! -x "$JAVA_HOME/bin/javac" ]; then
 fi
 
 OUT="$ROOT/build"
-APK="$ROOT/poison-arena.apk"
+APK="$ROOT/神人vs入机.apk"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT/res"
