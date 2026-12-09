@@ -396,7 +396,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         in.summoner = pendSum ? 1 : 0;
         in.skill = pendSkill ? 1 : 0;
         int myW = myWeapon();
-        boolean holdToCast = myW == World.W_FROG;      // 奶蛙：按住蓄力
+        boolean holdToCast = weaponHold();            // 奶蛙/大狗叫/大肥鱼：按住蓄力
         in.fire = !sh && ((weaponAuto() && aimPtr >= 0)
                 || (holdToCast && aimPtr >= 0) || now < fireUntil);
         // 自己的枪口火焰 + 涉水水花（本地即时反馈）
@@ -683,6 +683,14 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
 
     float atkBtnR() { return 64 * dp; }
 
+    /** 蓄力型普攻：按住攒劲，松手放（不用走「松手打一发」的 120ms 窗口） */
+    boolean weaponHold() {
+        int mi = cur == null || myId < 0 ? -1 : cur.indexOf(myId);
+        int w = mi >= 0 ? Math.abs(cur.weapon[mi]) % World.WEAPONS.length : 0;
+        int sp = World.WEAPONS[w].special;
+        return sp == World.SP_WAVE || sp == World.SP_SHOUT || sp == World.SP_SLASH;
+    }
+
     /** 当前角色是不是按住连射 */
     boolean weaponAuto() {
         int mi = cur == null || myId < 0 ? -1 : cur.indexOf(myId);
@@ -778,7 +786,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 if (id == movePtr) movePtr = -1;
                 if (id == aimPtr) {
                     aimPtr = -1;
-                    if (!weaponAuto() && myWeapon() != World.W_FROG) {
+                    if (!weaponAuto() && !weaponHold()) {
                         // 单发：松手就打。前摇越长留的时间越久，
                         // 保证服务端在「起手那一刻」读到的是松手时的方向和力度
                         float wu = World.WEAPONS[myWeapon()].windup;
@@ -1585,11 +1593,18 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         float bh = 66 * s * (kind == World.W_SNIPER ? 1.10f : kind == World.W_GRENADE ? 0.94f
                 : kind == World.W_FROG ? 0.80f : 1f);
 
+        // 起飞：整个人抬起来一点，影子缩小，看得出「飞在天上」
+        float fly = sn.fly[i] && alive ? 1f : 0f;
+        float lift = fly * (rr * 0.95f + (float) Math.sin(SystemClock.uptimeMillis() * 0.006f) * rr * 0.12f);
+
         // 影子
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0x66000000);
-        rect.set(pxs - rr * 1.15f, pys - rr * 0.62f, pxs + rr * 1.15f, pys + rr * 0.62f);
+        paint.setColor(fly > 0f ? 0x44000000 : 0x66000000);
+        float shr = fly > 0f ? 0.72f : 1f;
+        rect.set(pxs - rr * 1.15f * shr, pys - rr * 0.62f * shr,
+                pxs + rr * 1.15f * shr, pys + rr * 0.62f * shr);
         c.drawOval(rect, paint);
+        pys -= lift;
 
         if (alive && own) {
             // 自己的朝向指示：脚下一小段弧光，避免抢戏
@@ -1631,7 +1646,12 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         // 身体
         int bodyCol = alive ? col : 0xFF4A4F57;
         if (World.isMeme(kind)) {
-            drawMemeSprite(c, kind, pxs, pys, rr, alive, sn.facing[i]);
+            float grow = 1f;
+            if (kind == World.W_FISH) {
+                // 白色临时血越多，整条鱼越大；没有临时血时回到正常大小
+                grow = 1f + 0.55f * Math.min(1f, Math.max(0f, sn.tempHp[i]) / 40f);
+            }
+            drawMemeSprite(c, kind, pxs, pys, rr, alive, sn.facing[i], grow);
             if (kind == World.W_FISH && alive) drawFishWeapon(c, sn, i, pxs, pys, rr);
         } else {
             paint.setStyle(Paint.Style.FILL);
@@ -1693,6 +1713,26 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 float cy1 = top - 26 * dp + (float) Math.sin(aa) * 5 * dp;
                 c.drawCircle(cx1, cy1, 3 * dp, paint);
             }
+        }
+
+        // 缴械：头上一圈灰色锁链 + 小字，自己也能一眼看到「能打了」
+        if (alive && sn.disarm[i] > 0f) {
+            float t = (SystemClock.uptimeMillis() % 1800) / 1800f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.5f, 2.2f * s));
+            paint.setColor(0xAA9E9E9E);
+            rect.set(pxs - rr * 1.25f, top - 30 * dp - rr * 0.55f * TILT,
+                    pxs + rr * 1.25f, top - 30 * dp + rr * 0.55f * TILT);
+            c.drawArc(rect, t * 360f, 250f, false, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFCFCFCF);
+            c.drawCircle(pxs + (float) Math.cos(t * 6.283f) * rr * 1.25f,
+                    top - 30 * dp + (float) Math.sin(t * 6.283f) * rr * 0.55f * TILT,
+                    3 * dp, paint);
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(11 * dp);
+            text.setColor(0xFFBDBDBD);
+            c.drawText("缴械", pxs, top - 38 * dp, text);
         }
 
         // 受击白闪（叠加混合，盖在立绘上）
@@ -1782,12 +1822,17 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
 
     void drawMemeSprite(Canvas c, int kind, float pxs, float pys, float rr,
                         boolean alive, float facing) {
+        drawMemeSprite(c, kind, pxs, pys, rr, alive, facing, 1f);
+    }
+
+    void drawMemeSprite(Canvas c, int kind, float pxs, float pys, float rr,
+                        boolean alive, float facing, float grow) {
         int idx = World.memeIndex(kind);
         if (idx < 0 || idx >= memeBmp.length) return;
         Bitmap bm = memeBmp[idx];
         if (bm == null || bm.isRecycled()) return;
         float factor = kind == World.W_SAUCE ? 2.6f : 3.35f;   // 酱板鸭是趴着的，别顶太高
-        float th = rr * factor;
+        float th = rr * factor * Math.max(0.4f, grow);
         float tw = th * bm.getWidth() / bm.getHeight();
         float bob = (float) Math.sin(SystemClock.uptimeMillis() * 0.004f + kind) * rr * 0.05f;
         float left = pxs - tw / 2f;
@@ -2136,6 +2181,24 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 c.drawLine(x - rad, y, x + rad, y, paint);
                 c.drawLine(x, y - rad, x, y + rad, paint);
                 c.restore();
+                continue;
+            }
+
+            if (kind == World.W_SAUCE) {
+                // 油：一串沿飞行方向的褐色油珠，看着像喷出去的
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                for (int k = 0; k < 3; k++) {
+                    float t0 = k * 0.30f;
+                    float px0 = x - ux * (10 + 14 * k) * s, py0 = y - uy * (10 + 14 * k) * s;
+                    paint.setStrokeWidth((5.5f - k) * s);
+                    paint.setColor(k == 0 ? 0xCC8B5A2B : k == 1 ? 0x998B5A2B : 0x558B5A2B);
+                    c.drawLine(px0, py0, px0 - ux * 8 * s, py0 - uy * 8 * s, paint);
+                }
+                paint.setStrokeCap(Paint.Cap.BUTT);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xDDC08552);
+                c.drawCircle(x, y, 4.6f * s, paint);
                 continue;
             }
 
@@ -2571,6 +2634,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             else if (shd) stb.append(stb.length() > 0 ? " · " : "").append("举盾格挡");
             if (sn.disarm[mi] > 0f) stb.append(stb.length() > 0 ? " · " : "").append("缴械");
             if (sn.combo[mi] > 0) stb.append(stb.length() > 0 ? " · " : "").append("连击 ").append(sn.combo[mi]).append("/3");
+            if (sn.streak[mi] > 1) stb.append(stb.length() > 0 ? " · " : "").append("连中 x").append(sn.streak[mi]);
             if (stb.length() > 0) {
                 text.setColor(stunned ? 0xFFFFF176 : burning ? 0xFFFF8A65
                         : sn.mark[mi] > 0 ? 0xFFFFD54F : hid ? 0xFF7BD88F : wet ? 0xFF6EC6E8 : 0xFF4DD0E1);
@@ -2644,10 +2708,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         float sumCd = mi0 >= 0 ? cur.sumCd[mi0] : 0f;
         float skMax = World.SKILL_CD[sk], sumMax = World.SUM_CD[sumk];
 
+        boolean disarmed = mi0 >= 0 && cur.disarm[mi0] > 0f;
         drawSkillBtn(c, skillBtnX(), skillBtnY(), skillBtnR(), World.SKILL_NAME[sk],
-                skCd, skMax, skillFlashT > 0f ? 0.35f : 0f, 0xFFFFC857);
+                skCd, skMax, skillFlashT > 0f ? 0.35f : 0f, 0xFFFFC857, disarmed);
         drawSkillBtn(c, shieldBtnX(), shieldBtnY(), shieldBtnR(), World.SUM_NAME[sumk],
-                sumCd, sumMax, sumFlashT > 0f ? 0.35f : 0f, 0xFF6FC3FF);
+                sumCd, sumMax, sumFlashT > 0f ? 0.35f : 0f, 0xFF6FC3FF, disarmed);
         if (skillReadyT > 0f) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(3f + 3f * skillReadyT);
@@ -2679,17 +2744,60 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
 
         // 普攻按钮（固定右下角，按住可拖方向）
         float ax0 = atkBtnX(), ay0 = atkBtnY(), ar0 = atkBtnR();
+        boolean atkLock = disarmed;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(aimPtr >= 0 ? 0x55FF8A65 : 0x33FF8A65);
+        paint.setColor(atkLock ? 0x44202428 : aimPtr >= 0 ? 0x55FF8A65 : 0x33FF8A65);
         c.drawCircle(ax0, ay0, ar0, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3f);
-        paint.setColor(aimPtr >= 0 ? 0xCCFF8A65 : 0x66FF8A65);
+        paint.setColor(atkLock ? 0x889E9E9E : aimPtr >= 0 ? 0xCCFF8A65 : 0x66FF8A65);
         c.drawCircle(ax0, ay0, ar0, paint);
+
+        // 普攻冷却：后摇已经取消，但每把武器还有射击间隔，转一圈说明还要等多久
+        int wp0 = mi0 >= 0 ? Math.abs(cur.weapon[mi0]) % World.WEAPONS.length : 0;
+        boolean atkAuto = World.WEAPONS[wp0].auto;
+        float fcd = mi0 >= 0 ? cur.fireCd[mi0] : 0f;
+        float atkChg = mi0 >= 0 ? cur.charge[mi0] : 0f;
+        if (!atkLock && atkAuto && fcd > 0.01f) {
+            // 连射：射击间隔确实挡着，画剩余时间
+            World.Weapon w0 = World.WEAPONS[wp0];
+            float fmax = Math.max(0.05f, w0.cd + w0.windup);
+            float k = Math.min(1f, fcd / fmax);
+            android.graphics.RectF fr = new android.graphics.RectF(
+                    ax0 - ar0, ay0 - ar0, ax0 + ar0, ay0 + ar0);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x77000000);
+            c.drawArc(fr, -90f, 360f * k, true, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3f * dp);
+            paint.setColor(0xAAFFD9C8);
+            c.drawArc(fr, -90f, 360f * k, false, paint);
+        }
+        if (!atkLock && !atkAuto && atkChg > 0.02f) {
+            // 蓄力：转一圈说明攒到哪了，松手就放
+            android.graphics.RectF fr = new android.graphics.RectF(
+                    ax0 - ar0, ay0 - ar0, ax0 + ar0, ay0 + ar0);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(4f * dp);
+            paint.setColor(0xCCFFD54F);
+            c.drawArc(fr, -90f, 360f * Math.min(1f, atkChg), false, paint);
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(10 * dp);
+            text.setColor(0xAAFFE082);
+            c.drawText("蓄力", ax0, ay0 - ar0 - 8 * dp, text);
+        }
+
         text.setTextAlign(Paint.Align.CENTER);
         text.setTextSize(17 * dp);
-        text.setColor(aimPtr >= 0 ? 0xFFFFD9C8 : 0xFFB98C7C);
-        c.drawText(weaponAuto() ? "连射" : "普攻", ax0, ay0 + 6 * dp, text);
+        text.setColor(atkLock ? 0xFF9E9E9E : aimPtr >= 0 ? 0xFFFFD9C8 : 0xFFB98C7C);
+        c.drawText(atkLock ? "缴械" : weaponAuto() ? "连射" : "普攻", ax0, ay0 + 6 * dp, text);
+        if (atkLock) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(4f * dp);
+            paint.setColor(0xAA9E9E9E);
+            float d = ar0 * 0.55f;
+            c.drawLine(ax0 - d, ay0 - d, ax0 + d, ay0 + d, paint);
+        }
 
         // 技能拖动：按住的钮加一圈高亮，再画方向箭头（松手就放）
         if (skillPtr >= 0) {
@@ -2725,9 +2833,9 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             else if (wp == World.W_FROG) tip = "按住攒劲，松手推波";
             else if (wp == World.W_FLAME) tip = "按住起手，松手甩火球";
             else if (wp == World.W_PRIEST) tip = "圣光叠印记，三层引爆";
-            else if (wp == World.W_SAUCE) tip = "拖动定落点，砸完留酱";
-            else if (wp == World.W_DOGE) tip = "贴脸汪，扇面一整片";
-            else if (wp == World.W_PENGUIN) tip = "滑铲撞人，别停";
+            else if (wp == World.W_SAUCE) tip = "按住喷油，技能起飞三秒";
+            else if (wp == World.W_DOGE) tip = "按住蓄力，松手汪，越蓄越大";
+            else if (wp == World.W_PENGUIN) tip = "滑铲撞人带晕，别停";
             else if (wp == World.W_FISH) tip = "抡咸鱼近身斩，满血泡水攒临时血";
             else if (wp == World.W_BALL) tip = "扔篮球，拐角弹更疼";
             else if (wp == World.W_GARLIC) tip = "蒜头不打血，只缴械";
@@ -2738,7 +2846,13 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
 
     void drawSkillBtn(Canvas c, float x, float y, float r, String name,
                       float cd, float max, float flash, int color) {
-        boolean ready = cd <= 0.01f;
+        drawSkillBtn(c, x, y, r, name, cd, max, flash, color, false);
+    }
+
+    /** lock = 被缴械：整个钮压灰、打叉，告诉玩家「不是没冷却，是放不出来」 */
+    void drawSkillBtn(Canvas c, float x, float y, float r, String name,
+                      float cd, float max, float flash, int color, boolean lock) {
+        boolean ready = cd <= 0.01f && !lock;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(ready ? (color & 0xFFFFFF) | 0x66000000 : 0x66303842);
         c.drawCircle(x, y, r, paint);
@@ -2771,7 +2885,18 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         text.setTextSize(ready ? 19 * dp : 16 * dp);
         text.setColor(ready ? 0xFFFFFFFF : 0xFF9AA6B4);
         c.drawText(name, x, y + (ready ? 7 * dp : 1 * dp), text);
-        if (!ready) {
+        if (lock) {
+            // 灰 + 一道斜杠，比冷却更明显
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xAA20262C);
+            c.drawCircle(x, y, r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(4f * dp);
+            paint.setColor(0xCC9E9E9E);
+            float d = r * 0.62f;
+            c.drawLine(x - d, y - d, x + d, y + d, paint);
+            text.setColor(0xFFCFCFCF);
+        } else if (!ready) {
             text.setTextSize(17 * dp);
             text.setColor(0xFFFFFFFF);
             c.drawText(String.valueOf((int) Math.ceil(cd)), x, y + 22 * dp, text);
