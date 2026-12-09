@@ -1545,12 +1545,52 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (o >= 0) drawPlayer(c, sn, o, a, viewer);
             else drawWall(c, -o - 1);
         }
+        drawPhantoms(c, sn);
         drawBullets(c, sn);
         drawLobs(c, sn, viewer, a);
         drawBooms(c, dt);
         drawGrass(c, sn, a, viewer);
         drawWaves(c, sn);      // 冲击波画在草上，保证推过去的时候看得见
         drawFx(c, dt);
+    }
+
+    /** 叮咚鸡虚影：半透明的黄色小音波影子，跟着主人跑 */
+    void drawPhantoms(Canvas c, Snap sn) {
+        if (sn.nPh <= 0) return;
+        long now = SystemClock.uptimeMillis();
+        for (int i = 0; i < sn.nPh; i++) {
+            float x = sx(sn.phX[i]);
+            float y = sy(sn.phY[i]);
+            float life = sn.phLife[i];
+            float fade = Math.min(1f, Math.max(0f, life / 0.7f));
+            float pulse = 0.9f + 0.10f * (float) Math.sin(now * 0.009f + i * 1.7f);
+            y += (float) Math.sin(now * 0.005f + i) * 3 * s;
+            float rr = World.PLAYER_R * s * 0.88f;
+            int a = (int) (150 * fade);
+
+            // 脚下一圈微光
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor((a / 2) << 24 | 0x00FFF0A0);
+            rect.set(x - rr * 1.2f, y - rr * 0.5f, x + rr * 1.2f, y + rr * 0.5f);
+            c.drawOval(rect, paint);
+
+            // 身体 + 头
+            paint.setColor(a << 24 | 0x00FFF3C4);
+            rect.set(x - rr * 0.72f, y - rr * 1.7f * pulse, x + rr * 0.72f, y);
+            c.drawRoundRect(rect, rr * 0.5f, rr * 0.5f, paint);
+            paint.setColor((int) (a * 1.15f) << 24 | 0x00FFFBE6);
+            c.drawCircle(x, y - rr * 1.75f * pulse, rr * 0.6f, paint);
+
+            // 两圈音波，说明是「声音的分身」
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.2f, 1.8f * s));
+            paint.setColor((int) (a * 0.8f) << 24 | 0x00FFE082);
+            for (int k = 1; k <= 2; k++) {
+                float rk = rr * (1.1f + 0.42f * k) * pulse;
+                rect.set(x - rk, y - rk * TILT - rr * 0.9f, x + rk, y + rk * TILT - rr * 0.9f);
+                c.drawOval(rect, paint);
+            }
+        }
     }
 
     /** 草丛盖在角色上面：里面的人被遮住，只有同块草丛 / 刚开枪时露出来 */

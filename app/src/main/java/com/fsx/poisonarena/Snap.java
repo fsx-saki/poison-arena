@@ -57,6 +57,12 @@ public final class Snap {
     public byte[] streak = new byte[Proto.MAXP];     // 哈基米连续命中次数
     public float[] fireCd = new float[Proto.MAXP];   // 普攻冷却剩余（后摇已取消，只剩射击间隔）
 
+    // 叮咚鸡虚影
+    public static final int MAXPH = 32;
+    public int nPh;
+    public float[] phX = new float[MAXPH], phY = new float[MAXPH], phLife = new float[MAXPH];
+    public byte[] phOwner = new byte[MAXPH];
+
     // 地图（只在 hasMap 的帧里有效）
     public int mapVer = -1;
     public boolean hasMap;

@@ -858,6 +858,14 @@ public class GameServer implements Session {
             d.writeByte(s.streak[i]);
             d.writeFloat(s.fireCd[i]);
         }
+        // 再追加：叮咚鸡虚影
+        d.writeByte(s.nPh);
+        for (int i = 0; i < s.nPh; i++) {
+            d.writeFloat(s.phX[i]);
+            d.writeFloat(s.phY[i]);
+            d.writeByte(s.phOwner[i]);
+            d.writeFloat(s.phLife[i]);
+        }
     }
 
     public static void readSnap(DataInputStream d, Snap s) throws IOException {
@@ -985,6 +993,18 @@ public class GameServer implements Session {
                 s.streak[i] = d.readByte();
                 s.fireCd[i] = d.readFloat();
             }
+        } catch (java.io.EOFException ignored) {
+        }
+        s.nPh = 0;
+        try {
+            int hn = d.readUnsignedByte();
+            for (int i = 0; i < hn && i < Snap.MAXPH; i++) {
+                s.phX[i] = d.readFloat();
+                s.phY[i] = d.readFloat();
+                s.phOwner[i] = d.readByte();
+                s.phLife[i] = d.readFloat();
+            }
+            s.nPh = Math.min(hn, Snap.MAXPH);
         } catch (java.io.EOFException ignored) {
         }
         s.recvAt = System.currentTimeMillis();

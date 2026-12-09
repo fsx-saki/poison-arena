@@ -276,6 +276,7 @@ public class World {
         public float slowT;         // 踩到酱汁/减速区
         public float boostT;        // 出水上岸的加速
         public float pingT;         // 叮咚鸡鸣笛计时
+        public float phantomCd;     // 叮咚鸡虚影的召唤冷却（1 秒）
         public int summoner;        // 携带的召唤师技能
         public float sumCd;         // 召唤师技能冷却剩余
         public float invulT;        // 无敌盾剩余
@@ -305,6 +306,14 @@ public class World {
     /** 范围特效（扇形/圆），存 0.35 秒，快照里直接下发给客户端 */
     public static class Arc {
         public float x, y, ang, radius, half, t;
+    }
+
+    /** 叮咚鸡命中后留下的虚影：跟着本体跑，一起普攻 */
+    public static class Ph {
+        public int owner;
+        public float x, y;
+        public float life;
+        public float fireCd;
     }
 
     public static class B {
@@ -357,6 +366,10 @@ public class World {
     public final List<Arc> arcs = new ArrayList<>();
     public final List<B> bullets = new ArrayList<>();
     public final List<G> lobs = new ArrayList<>();
+    /** 叮咚鸡的虚影（每只 5 秒，每人最多 5 只） */
+    public final List<Ph> phantoms = new ArrayList<>();
+    public static final int PH_MAX = 5;
+    public static final float PH_LIFE = 5f, PH_CD = 1f;
     public final List<F> fires = new ArrayList<>();
     public final List<Wv> waves = new ArrayList<>();
     public int state = LOBBY;
@@ -819,6 +832,7 @@ public class World {
             for (P p : players) { p.skillCd = 0f; p.sumCd = 0f; p.hp = Math.min(100f, p.hp); }
         }
         separate();
+        updatePhantoms(dt);
         stepBullets(dt);
         stepLobs(dt);
         stepFires(dt);
@@ -902,7 +916,7 @@ public class World {
             p.in.my = 0;
             p.in.shield = false;
             p.in.fire = false;
-            p.grassIdx = MapData.patchAt(p.x, p.y);
+        p.grassIdx = MapData.patchAt(p.x, p.y);
             p.revealT = Math.max(0f, p.revealT - dt);
             p.markCd = Math.max(0f, p.markCd - dt);
             return;
@@ -948,7 +962,7 @@ public class World {
                 if ((p.hitMask & (1 << (q.id & 31))) != 0) continue;
                 if (dist(q.x, q.y, p.x, p.y) > PLAYER_R * 1.9f) continue;
                 p.hitMask |= 1 << (q.id & 31);
-                q.stun = Math.max(q.stun, 0.75f);      // 撞上就晕一下
+                q.stun = Math.max(q.stun, 1.5f);       // 撞上就晕一下（1.5 秒）
                 damage(q, WEAPONS[W_PENGUIN].dmg, p.id, p.x, p.y, false);
                 knock(q, p.dashVX, p.dashVY, 45f);
                 q.slowT = Math.max(q.slowT, 1.0f);
@@ -961,7 +975,7 @@ public class World {
                     p.hitMask = 0;
                 }
             }
-            p.grassIdx = MapData.patchAt(p.x, p.y);
+        p.grassIdx = MapData.patchAt(p.x, p.y);
             p.revealT = Math.max(0f, p.revealT - dt);
             p.markCd = Math.max(0f, p.markCd - dt);
             p.firePrev = p.in.fire;
@@ -1108,6 +1122,7 @@ public class World {
             p.hp = Math.min(100f, p.hp + REGEN_RATE * dt);
         }
 
+        p.phantomCd = Math.max(0f, p.phantomCd - dt);
         p.grassIdx = MapData.patchAt(p.x, p.y);
         p.revealT = Math.max(0f, p.revealT - dt);
         p.markCd = Math.max(0f, p.markCd - dt);
@@ -1869,6 +1884,13 @@ public class World {
                     }
                     damage(p, b.dmg * mul, b.owner, b.x, b.y, false);
                     b.hitMask |= 1 << (p.id & 31);   // 哈气只打一个人
+                } else if (b.special == SP_TWIN) {
+                    // 叮咚鸡：音波打中人，留下一只虚影一起打
+                    damage(p, b.dmg, b.owner, b.x, b.y, false);
+                    if (b.knock > 0f) knock(p, b.vx, b.vy, b.knock);
+                    b.hitMask |= 1 << (p.id & 31);
+                    P ow = byId(b.owner);
+                    if (ow != null) summonPhantom(ow);
                 } else if (b.special == SP_MARK) {
                     // 圣光弹不造成伤害，只叠印记（也不吃盾）
                     addMark(p, b.owner);
@@ -1953,6 +1975,75 @@ public class World {
     }
 
     /** 击退：只推位置，撞到箱子会被挡住 */
+    /** 叮咚鸡命中后召唤虚影：1 秒最多一只，同时最多 5 只 */
+    void summonPhantom(P ow) {
+        if (ow.phantomCd > 0f) return;
+        int mine = 0;
+        for (Ph ph : phantoms) if (ph.owner == ow.id) mine++;
+        if (mine >= PH_MAX) return;
+        ow.phantomCd = PH_CD;
+        Ph ph = new Ph();
+        ph.owner = ow.id;
+        ph.x = ow.x - (float) Math.cos(ow.facing) * 46f;
+        ph.y = ow.y - (float) Math.sin(ow.facing) * 46f;
+        ph.life = PH_LIFE;
+        ph.fireCd = 0.35f;
+        if (phantoms.size() < 60) phantoms.add(ph);
+        addEvent(EV_VFX, ph.x, ph.y, Fx.pack(Fx.RING, 0.85f));
+        addEvent(EV_SHOUT, ph.x, ph.y, ow.id);
+    }
+
+    /** 虚影：绕着主人站位，每 0.8 秒对着最近的敌人打一发小音波 */
+    void updatePhantoms(float dt) {
+        for (int i = phantoms.size() - 1; i >= 0; i--) {
+            Ph ph = phantoms.get(i);
+            ph.life -= dt;
+            P ow = byId(ph.owner);
+            if (ph.life <= 0f || ow == null || !ow.alive) {
+                if (ow != null) addEvent(EV_VFX, ph.x, ph.y, Fx.pack(Fx.RING, 0.6f));
+                phantoms.remove(i);
+                continue;
+            }
+            // 跟随：按序号分一个固定的方位角，围成一圈不打架
+            float ang = (ph.owner * 1.9f + i * 1.256f);
+            float tx = ow.x + (float) Math.cos(ang) * 54f;
+            float ty = ow.y + (float) Math.sin(ang) * 54f;
+            float k = Math.min(1f, dt * 6f);
+            float nx = ph.x + (tx - ph.x) * k;
+            float ny = ph.y + (ty - ph.y) * k;
+            if (free(nx, ny)) {
+                ph.x = nx;
+                ph.y = ny;
+            }
+            // 一起普攻
+            ph.fireCd -= dt;
+            if (ph.fireCd > 0f) continue;
+            P tgt = null;
+            float bd = 520f;
+            for (P q : players) {
+                if (!q.alive || q.id == ph.owner) continue;
+                float d = dist(q.x, q.y, ph.x, ph.y);
+                if (d < bd) { bd = d; tgt = q; }
+            }
+            if (tgt == null) continue;
+            ph.fireCd = 0.8f;
+            float a = (float) Math.atan2(tgt.y - ph.y, tgt.x - ph.x);
+            B b = new B();
+            b.x = ph.x + (float) Math.cos(a) * 14f;
+            b.y = ph.y + (float) Math.sin(a) * 14f;
+            b.vx = (float) Math.cos(a) * 700f;
+            b.vy = (float) Math.sin(a) * 700f;
+            b.life = 0.6f;
+            b.r = 7f;
+            b.dmg = 3f;
+            b.kind = W_PING;
+            b.special = SP_NONE;      // 虚影的音波不再召唤虚影
+            b.owner = ph.owner;
+            b.alive = true;
+            if (bullets.size() < Proto.MAXB) bullets.add(b);
+        }
+    }
+
     void knock(P p, float vx, float vy, float amount) {
         float l = (float) Math.sqrt(vx * vx + vy * vy);
         if (l < 0.001f) return;
@@ -2604,6 +2695,14 @@ public class World {
             s.dummy[i] = p.dummy;
             s.streak[i] = (byte) Math.min(6, p.hitStreak);
             s.fireCd[i] = Math.max(0f, p.fireCd);
+        }
+        s.nPh = Math.min(phantoms.size(), Snap.MAXPH);
+        for (int i = 0; i < s.nPh; i++) {
+            Ph ph = phantoms.get(i);
+            s.phX[i] = ph.x;
+            s.phY[i] = ph.y;
+            s.phOwner[i] = (byte) ph.owner;
+            s.phLife[i] = ph.life;
         }
         s.nW = Math.min(waves.size(), Snap.MAXW);
         for (int i = 0; i < s.nW; i++) {

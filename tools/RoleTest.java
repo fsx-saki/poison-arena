@@ -890,6 +890,52 @@ public class RoleTest {
         check("走不出限制框", ep.x >= -World.FIELD + World.PLAYER_R - 1f,
                 "x=" + ep.x + " 下限=" + (-World.FIELD + World.PLAYER_R));
 
+        // ---- 叮咚鸡：命中召唤虚影，1 秒一只，最多 5 只，5 秒后散 ----
+        w = make(World.W_PING, World.W_RIFLE);
+        w.byId(2).x = 160f;
+        w.byId(2).hp = 100f;
+        shoot(w, 0.2f, 0.5f);
+        check("叮咚鸡命中召唤虚影", w.phantoms.size() >= 1, "虚影=" + w.phantoms.size());
+        int pn0 = w.phantoms.size();
+        shoot(w, 0.2f, 0.5f);
+        check("虚影 1 秒冷却", w.phantoms.size() == pn0, "虚影=" + w.phantoms.size());
+
+        // 虚影会自己打人
+        w.byId(1).x = 0f;
+        w.byId(1).y = 0f;
+        w.byId(2).x = 160f;
+        w.byId(2).y = 0f;
+        w.byId(2).hp = 100f;
+        w.byId(1).in.fire = false;
+        w.byId(1).in.clear();
+        idle(w, 1.6f);
+        check("虚影会跟着一起普攻", w.byId(2).hp < 100f, "hp=" + w.byId(2).hp);
+
+        // 上限 5 只
+        for (int i = 0; i < 8; i++) {
+            w.byId(1).phantomCd = 0f;
+            w.summonPhantom(w.byId(1));
+        }
+        check("虚影最多 5 只", w.phantoms.size() <= 5, "虚影=" + w.phantoms.size());
+
+        // 5 秒后自己消失
+        w.byId(1).phantomCd = 999f;
+        w.byId(2).hp = 100f;
+        idle(w, 5.5f);
+        check("虚影 5 秒后消失", w.phantoms.isEmpty(), "虚影=" + w.phantoms.size());
+
+        // ---- 咕咕嘎嘎滑铲晕 1.5 秒 ----
+        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w.byId(1).facing = 0f;
+        w.byId(2).x = 150f;
+        w.byId(1).in.fire = true;
+        w.byId(1).in.ax = 1f;
+        w.update(0.0333f);
+        w.byId(1).in.fire = false;
+        idle(w, 0.35f);
+        check("滑铲晕眩 1.5 秒", w.byId(2).stun > 1.0f,
+                "stun=" + w.byId(2).stun);
+
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);
     }
