@@ -690,7 +690,39 @@ public class RoleTest {
                 w.byId(2).hp < 60f && c.hp < 60f,
                 "hp2=" + w.byId(2).hp + " hp3=" + c.hp);
 
+        // 机器人必须会用「弹速为 0」的那几个角色出手（v2.0.0 修过一个 bug：
+        // 这些角色 range() 是 0，机器人被判定成永远够不着，整局不还手）
+        float dmgSauce = botDamage(World.W_SAUCE, 40f);
+        float dmgDoge = botDamage(World.W_DOGE, 40f);
+        float dmgPenguin = botDamage(World.W_PENGUIN, 40f);
+        float dmgFish = botDamage(World.W_FISH, 40f);
+        check("机器人会扔酱板鸭", dmgSauce > 0f, "dmg=" + dmgSauce);
+        check("机器人会大狗叫", dmgDoge > 0f, "dmg=" + dmgDoge);
+        check("机器人会咕咕嘎嘎滑铲", dmgPenguin > 0f, "dmg=" + dmgPenguin);
+        check("机器人会抡咸鱼", dmgFish > 0f, "dmg=" + dmgFish);
+
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);
     }
+
+    /** 6 个机器人全用同一个角色互殴 sec 秒，返回合计伤害 */
+    static float botDamage(int weapon, float sec) {
+        World w = new World();
+        w.mode = World.MODE_POISON;
+        w.reset();
+        for (int i = 0; i < 8; i++) w.addPlayer(i + 1, "B" + i, true);
+        w.enterSelect();
+        for (int i = 0; i < 8; i++) {
+            World.P p = w.players.get(i);
+            p.weapon = weapon;
+            p.picked = true;
+        }
+        w.startMatch();
+        int n = (int) (sec / 0.0333f);
+        for (int i = 0; i < n; i++) w.update(0.0333f);
+        float d = 0f;
+        for (World.P p : w.players) d += p.dmg;
+        return d;
+    }
+
 }

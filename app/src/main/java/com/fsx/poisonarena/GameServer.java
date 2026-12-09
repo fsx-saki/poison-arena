@@ -29,6 +29,7 @@ public class GameServer implements Session {
         int pid;
         volatile boolean alive = true;
         volatile boolean welcomed;
+        int mapVer = -1;          // 观战者已经收到过哪一版地图
 
         void send(byte[] b) {
             try {
@@ -53,6 +54,15 @@ public class GameServer implements Session {
     int nextId = 1;
     volatile String err;
     String roomName = "神人vs入机";
+    public String roomId = "p1";
+    public int port = Proto.PORT_TCP;
+    /** 无头：跑在服务器上，没有本机玩家、不做 UDP 发现 */
+    public boolean headless;
+    /** true = 大厅人齐就自动开（机器人循环打给人看）；false = 等真人点准备 */
+    public boolean autoStart = true;
+    /** 开局前先塞几个机器人（必须在 tick 线程之前，否则会被"已进入选人"挡掉） */
+    public int preBots;
+    final List<Conn> specs = Collections.synchronizedList(new ArrayList<Conn>());
     final Input hostIn = new Input();
     final ExecutorService io = Executors.newSingleThreadExecutor();
 
@@ -66,27 +76,33 @@ public class GameServer implements Session {
     }
 
     public void start(String hostName) throws IOException {
+        start(Proto.PORT_TCP, hostName, false, true);
+    }
+
+    /** 无头模式：服务器上跑的房间，没有本机玩家、不做局域网发现 */
+    public void start(int port, String hostName, boolean headless, boolean autoStart) throws IOException {
+        this.port = port;
+        this.headless = headless;
+        this.autoStart = autoStart;
         world.reset();
-        world.addPlayer(0, hostName, false);
+        if (!headless) world.addPlayer(0, hostName, false);
+        for (int i = 0; i < preBots; i++) {
+            int n = nextId++;
+            world.addPlayer(n, "机器人" + n, true);
+        }
         ss = new ServerSocket();
         ss.setReuseAddress(true);
-        ss.bind(new InetSocketAddress(Proto.PORT_TCP));
+        ss.bind(new InetSocketAddress(port));
         running = true;
-        Thread t = new Thread(new Runnable() {
-            public void run() { acceptLoop(); }
-        }, "pa-accept");
+        spawn("pa-accept", new Runnable() { public void run() { acceptLoop(); } });
+        spawn("pa-tick", new Runnable() { public void run() { tickLoop(); } });
+        if (!headless) spawn("pa-udp", new Runnable() { public void run() { discoveryLoop(); } });
+    }
+
+    static void spawn(String name, Runnable r) {
+        Thread t = new Thread(r, name);
         t.setDaemon(true);
         t.start();
-        Thread t2 = new Thread(new Runnable() {
-            public void run() { tickLoop(); }
-        }, "pa-tick");
-        t2.setDaemon(true);
-        t2.start();
-        Thread t3 = new Thread(new Runnable() {
-            public void run() { discoveryLoop(); }
-        }, "pa-udp");
-        t3.setDaemon(true);
-        t3.start();
     }
 
     // ----- Session -----
@@ -228,6 +244,35 @@ public class GameServer implements Session {
             }
             conns.clear();
         }
+        synchronized (specs) {
+            for (Conn c : specs) {
+                try { c.s.close(); } catch (IOException ignored) {}
+            }
+            specs.clear();
+        }
+    }
+
+    boolean anyHumanReady() {
+        synchronized (world) {
+            for (World.P p : world.players) {
+                if (!p.bot && !p.dummy && p.ready) return true;
+            }
+        }
+        return false;
+    }
+
+    /** 房间概况：给 rooms.json 用 */
+    public String[] summary() {
+        synchronized (world) {
+            int humans = 0;
+            for (World.P p : world.players) if (!p.bot && !p.dummy) humans++;
+            return new String[] {
+                    roomId, roomName, String.valueOf(port),
+                    String.valueOf(world.state), String.valueOf(world.mode),
+                    String.valueOf(world.players.size()), String.valueOf(humans),
+                    String.valueOf(Math.round(world.time)), String.valueOf(specs.size())
+            };
+        }
     }
 
     public void addBot() {
@@ -286,6 +331,10 @@ public class GameServer implements Session {
             DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
             DataInputStream f = Proto.readFrame(in);
             int type = f.readUnsignedByte();
+            if (type == Proto.SPEC) {                       // 官网观战：只读快照
+                handleSpec(s, in, out);
+                return;
+            }
             if (type != Proto.HELLO) { s.close(); return; }
             final String name = f.readUTF();
             if (world.state != World.LOBBY || world.players.size() >= Proto.MAXP) {
@@ -386,6 +435,7 @@ public class GameServer implements Session {
     }
 
     volatile boolean needLobby;
+    long overAt;
 
     void tickLoop() {
         long lastT = System.nanoTime();
@@ -406,7 +456,8 @@ public class GameServer implements Session {
                         host.inAge = 0f;   // 本机输入每帧都是新的，不该被断线保护清掉
                     }
                     world.update(STEP);
-                    if (world.state == World.LOBBY && world.allReady()) {
+                    if (world.state == World.LOBBY && world.allReady()
+                            && (autoStart || anyHumanReady())) {
                         world.enterSelect();
                         needLobby = true;
                     } else if (world.state == World.SELECT && world.allPicked()) {
@@ -425,6 +476,13 @@ public class GameServer implements Session {
                         results = world.results();
                     }
                     broadcastOver();
+                    if (headless) overAt = System.currentTimeMillis();   // 无头房：几秒后自己开下一局
+                }
+                if (headless && over && System.currentTimeMillis() - overAt > 6000) {
+                    over = false;
+                    results = null;
+                    synchronized (world) { world.backToLobby(); }
+                    broadcastLobby();
                 }
             }
             sleep(2);
@@ -536,6 +594,100 @@ public class GameServer implements Session {
 
     static void sleep(long ms) {
         try { Thread.sleep(ms); } catch (InterruptedException ignored) {}
+    }
+
+    // ----- 官网观战：一行一个 JSON，10Hz -----
+    void handleSpec(Socket s, DataInputStream in, DataOutputStream out) {
+        final Conn c = new Conn();
+        c.s = s;
+        c.in = in;
+        c.out = out;
+        c.pid = -1;
+        synchronized (specs) {
+            if (specs.size() >= 8) {
+                try { s.close(); } catch (IOException ignored) {}
+                return;
+            }
+            specs.add(c);
+        }
+        spawn("pa-spec", new Runnable() { public void run() { specLoop(c); } });
+    }
+
+    void specLoop(Conn c) {
+        try {
+            while (running && c.alive) {
+                byte[] j = specJson(c).getBytes("UTF-8");
+                c.out.write(j);
+                c.out.write('\n');
+                c.out.flush();
+                sleep(100);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            c.alive = false;
+            specs.remove(c);
+            try { c.s.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    String specJson(Conn c) {
+        StringBuilder b = new StringBuilder(1400);
+        b.append("{\"room\":\"").append(esc(roomId))
+                .append("\",\"name\":\"").append(esc(roomName)).append('"');
+        synchronized (world) {
+            b.append(",\"st\":").append(world.state)
+                    .append(",\"mode\":").append(world.mode)
+                    .append(",\"t\":").append((int) world.time)
+                    .append(",\"cd\":").append((int) Math.ceil(world.countdown))
+                    .append(",\"zx\":").append(Math.round(world.zoneX))
+                    .append(",\"zy\":").append(Math.round(world.zoneY))
+                    .append(",\"zr\":").append(Math.round(world.zoneR))
+                    .append(",\"sa\":").append(world.scoreA)
+                    .append(",\"sb\":").append(world.scoreB)
+                    .append(",\"ph\":").append(world.phaseMode)
+                    .append(",\"pl\":").append((int) Math.max(0f, world.phaseLeft))
+                    .append(",\"mv\":").append(world.mapVer)
+                    .append(",\"mw\":").append(MapData.W)
+                    .append(",\"mh\":").append(MapData.H)
+                    .append(",\"ts\":").append(MapData.TILE);
+            if (c.mapVer != world.mapVer) {          // 地图只在换图时发一次
+                c.mapVer = world.mapVer;
+                b.append(",\"map\":\"")
+                        .append(java.util.Base64.getEncoder().encodeToString(MapData.tile))
+                        .append('"');
+            }
+            b.append(",\"p\":[");
+            int n = 0;
+            for (World.P p : world.players) {
+                if (n++ > 0) b.append(',');
+                b.append("{\"i\":").append(p.id)
+                        .append(",\"n\":\"").append(esc(p.name)).append('"')
+                        .append(",\"x\":").append(Math.round(p.x))
+                        .append(",\"y\":").append(Math.round(p.y))
+                        .append(",\"h\":").append(Math.round(p.hp))
+                        .append(",\"a\":").append(p.alive ? 1 : 0)
+                        .append(",\"k\":").append(p.kills)
+                        .append(",\"w\":").append(p.weapon)
+                        .append(",\"t\":").append(p.team)
+                        .append(",\"c\":").append(p.color & 0xFFFFFF)
+                        .append(",\"b\":").append(p.bot ? 1 : 0)
+                        .append('}');
+            }
+            b.append("]}");
+        }
+        return b.toString();
+    }
+
+    static String esc(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '"' || ch == '\\') b.append('\\').append(ch);
+            else if (ch < 0x20) b.append(' ');
+            else b.append(ch);
+        }
+        return b.toString();
     }
 
     // ----- 序列化 -----

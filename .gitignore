@@ -6,3 +6,4 @@ build/
 tools/__pycache__/
 tools/builds/
 *.class
+server/out/

@@ -22,6 +22,8 @@ import java.util.List;
 /** 加入房间的客户端 + 局域网房间发现. */
 public class GameClient implements Session {
     Socket s;
+    WsSocket ws;             // 在线模式（服务器房间）时用
+    boolean online;
     DataOutputStream out;
     volatile boolean running;
     volatile Snap snap;
@@ -44,8 +46,24 @@ public class GameClient implements Session {
         sk.setTcpNoDelay(true);
         sk.connect(new InetSocketAddress(ip, Proto.PORT_TCP), 5000);
         s = sk;
-        DataInputStream in = new DataInputStream(new BufferedInputStream(sk.getInputStream()));
-        out = new DataOutputStream(new BufferedOutputStream(sk.getOutputStream()));
+        begin(new DataInputStream(new BufferedInputStream(sk.getInputStream())),
+                new DataOutputStream(new BufferedOutputStream(sk.getOutputStream())), name);
+    }
+
+    /**
+     * 在线房间：手机 → 服务器网关（WebSocket）→ 房间进程。
+     * 走的是同一套帧协议，所以上层逻辑完全不用改。
+     */
+    public void connectWs(String host, int port, String path, String name) throws IOException {
+        WsSocket w = new WsSocket(host, port, path);
+        ws = w;
+        online = true;
+        begin(new DataInputStream(new BufferedInputStream(w.in())),
+                new DataOutputStream(new BufferedOutputStream(w.out())), name);
+    }
+
+    void begin(DataInputStream in, DataOutputStream out, String name) throws IOException {
+        this.out = out;
         running = true;
         final String nm = name;
         out.write(Proto.frame(Proto.HELLO, new Proto.Body() {
@@ -228,6 +246,7 @@ public class GameClient implements Session {
     public void close() {
         running = false;
         try { if (s != null) s.close(); } catch (IOException ignored) {}
+        try { if (ws != null) ws.close(); } catch (Exception ignored) {}
     }
 
     // ---------- 局域网发现 ----------

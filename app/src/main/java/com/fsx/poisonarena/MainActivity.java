@@ -2,7 +2,9 @@ package com.fsx.poisonarena;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -28,12 +30,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v1.3.0";
+    public static final String VERSION = "v2.0.0";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -43,6 +46,12 @@ public class MainActivity extends Activity {
     GameClient client;
     Session session;
     GameView gv;
+
+    // 首页（在线房间列表）
+    boolean menuAlive;
+    LinearLayout onlineRooms;
+    TextView onlineStatus;
+    String onlineRoom = "";
 
     TextView lobbyPlayers, lobbyInfo, lobbyHint, modeLabel;
     LinearLayout modeRow;
@@ -119,67 +128,98 @@ public class MainActivity extends Activity {
     void showMenu() {
         stopSession();
         clearRoot();
+        onlineRoom = "";
+        menuAlive = true;
 
-        LinearLayout p = panel(380);
+        LinearLayout p = panel(560);
+        p.setPadding(Ui.dp(this, 24), Ui.dp(this, 18), Ui.dp(this, 24), Ui.dp(this, 16));
 
-        TextView title = Ui.text(this, "神人vs入机", 34, 0xFF3DDC84, true);
-        title.setGravity(Gravity.CENTER);
-        p.addView(title);
-        TextView sub = Ui.text(this, "同一 WiFi 联机，俯视 2.5D，十五个角色，有草丛也有水", 13, 0xFF8B97A6, false);
-        sub.setGravity(Gravity.CENTER);
-        p.addView(sub);
-        p.addView(Ui.spacer(this, 20));
+        // ---------- 标题 ----------
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        titleCol.addView(Ui.text(this, "神人vs入机", 31, 0xFF3DDC84, true));
+        titleCol.addView(Ui.text(this, "在线联机 · 局域网 · 15 个梗角色", 12, 0xFF8B97A6, false));
+        head.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView badge = Ui.text(this, VERSION, 11, 0xFF06210F, true);
+        badge.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
+        badge.setBackground(Ui.round(0xFF3DDC84, Ui.dp(this, 12)));
+        head.addView(badge);
+        p.addView(head);
+        p.addView(Ui.spacer(this, 14));
 
+        // ---------- 昵称 ----------
         final EditText nameField = Ui.input(this, "昵称", myName);
         p.addView(nameField, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
-        p.addView(Ui.spacer(this, 14));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 50)));
+        p.addView(Ui.spacer(this, 12));
 
-        TextView host = Ui.button(this, "创建房间", 0xFF3DDC84, 0xFF06210F);
-        host.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                myName = sanitize(nameField.getText().toString());
-                prefs.edit().putString("name", myName).apply();
-                startHost();
-            }
-        });
-        p.addView(host, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 58)));
+        // ---------- 在线房间（主入口） ----------
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 12));
+        card.setBackground(Ui.round(0xFF10161D, Ui.dp(this, 18)));
+
+        LinearLayout cardHead = new LinearLayout(this);
+        cardHead.setOrientation(LinearLayout.HORIZONTAL);
+        cardHead.setGravity(Gravity.CENTER_VERTICAL);
+        cardHead.addView(Ui.text(this, "在线房间", 18, 0xFFE6EDF3, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        onlineStatus = Ui.text(this, "连接中…", 11, 0xFF8B97A6, false);
+        onlineStatus.setGravity(Gravity.END);
+        cardHead.addView(onlineStatus);
+        card.addView(cardHead);
+
+        TextView onlineHint = Ui.text(this, "服务器上的公开房，随到随打；官网能实时观战", 11, 0xFF6B7684, false);
+        card.addView(onlineHint);
+        card.addView(Ui.spacer(this, 8));
+
+        onlineRooms = new LinearLayout(this);
+        onlineRooms.setOrientation(LinearLayout.VERTICAL);
+        card.addView(onlineRooms);
+        card.addView(Ui.spacer(this, 6));
+
+        LinearLayout cardFoot = new LinearLayout(this);
+        cardFoot.setOrientation(LinearLayout.HORIZONTAL);
+        TextView refresh = Ui.ghostButton(this, "刷新", 0xFFB8C2CE);
+        refresh.setTextSize(13);
+        TextView site = Ui.ghostButton(this, "官网 / 观战", 0xFF9FD8E8);
+        site.setTextSize(13);
+        LinearLayout.LayoutParams f1 = new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f);
+        LinearLayout.LayoutParams f2 = new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1.4f);
+        f1.setMargins(0, 0, Ui.dp(this, 6), 0);
+        cardFoot.addView(refresh, f1);
+        cardFoot.addView(site, f2);
+        card.addView(cardFoot);
+        p.addView(card);
         p.addView(Ui.spacer(this, 10));
 
+        // ---------- 局域网 ----------
+        LinearLayout lanRow = new LinearLayout(this);
+        lanRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView host = Ui.button(this, "局域网开房", 0xFF3DDC84, 0xFF06210F);
+        host.setTextSize(15);
         TextView join = Ui.button(this, "加入房间", 0xFF2E6DF6, 0xFFFFFFFF);
-        join.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                myName = sanitize(nameField.getText().toString());
-                prefs.edit().putString("name", myName).apply();
-                showJoin();
-            }
-        });
-        p.addView(join, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 58)));
-        p.addView(Ui.spacer(this, 10));
+        join.setTextSize(15);
+        LinearLayout.LayoutParams h1 = new LinearLayout.LayoutParams(0, Ui.dp(this, 50), 1f);
+        LinearLayout.LayoutParams h2 = new LinearLayout.LayoutParams(0, Ui.dp(this, 50), 1f);
+        h1.setMargins(0, 0, Ui.dp(this, 5), 0);
+        h2.setMargins(Ui.dp(this, 5), 0, 0, 0);
+        lanRow.addView(host, h1);
+        lanRow.addView(join, h2);
+        p.addView(lanRow);
+        p.addView(Ui.spacer(this, 8));
 
         TextView training = Ui.ghostButton(this, "单机训练营（木桩 / 无限冷却）", 0xFFB8C2CE);
-        training.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                myName = sanitize(nameField.getText().toString());
-                prefs.edit().putString("name", myName).apply();
-                startHost();
-                if (server == null) return;
-                server.setMode(World.MODE_TRAINING);
-                server.setReady(true);
-                refreshLobby();
-            }
-        });
+        training.setTextSize(14);
         p.addView(training, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 46)));
 
-        p.addView(Ui.spacer(this, 14));
-        TextView hint = Ui.text(this, "同一 WiFi 2~8 人，一人建房，其余加入", 12, 0xFF6B7684, false);
-        hint.setGravity(Gravity.CENTER);
-        p.addView(hint);
-        p.addView(Ui.spacer(this, 10));
-        TextView ver = Ui.text(this, VERSION + " · 15 角色 · 技能 / 召唤师 / 4 模式", 11, 0xFF5C6673, false);
+        p.addView(Ui.spacer(this, 12));
+        TextView ver = Ui.text(this, "服务器 " + ArenaApi.HOST + ":" + ArenaApi.PORT + " · 官网友好，欢迎来观战",
+                10, 0xFF4E5865, false);
         ver.setGravity(Gravity.CENTER);
         p.addView(ver);
 
@@ -192,6 +232,163 @@ public class MainActivity extends Activity {
         holder.addView(p);
         sv.addView(holder);
         root.addView(sv);
+
+        // ---------- 交互 ----------
+        host.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                myName = sanitize(nameField.getText().toString());
+                prefs.edit().putString("name", myName).apply();
+                startHost();
+            }
+        });
+        join.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                myName = sanitize(nameField.getText().toString());
+                prefs.edit().putString("name", myName).apply();
+                showJoin();
+            }
+        });
+        training.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                myName = sanitize(nameField.getText().toString());
+                prefs.edit().putString("name", myName).apply();
+                startHost();
+                if (server == null) return;
+                server.setMode(World.MODE_TRAINING);
+                server.setReady(true);
+                refreshLobby();
+            }
+        });
+        refresh.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { loadRooms(); }
+        });
+        site.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ArenaApi.SITE)));
+                } catch (Throwable e) {
+                    toast("没有浏览器可以打开 " + ArenaApi.SITE);
+                }
+            }
+        });
+
+        loadRooms();
+    }
+
+    /** 拉一次服务器房间列表并重画首页卡片 */
+    void loadRooms() {
+        final LinearLayout box = onlineRooms;
+        final TextView status = onlineStatus;
+        if (box == null) return;
+        status.setText("连接中…");
+        new Thread(new Runnable() {
+            public void run() {
+                List<ArenaApi.Room> rs = null;
+                String err = null;
+                try {
+                    rs = ArenaApi.rooms();
+                } catch (Exception e) {
+                    err = e.toString();
+                }
+                final List<ArenaApi.Room> fr = rs;
+                final String fe = err;
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (!menuAlive || box != onlineRooms) return;
+                        box.removeAllViews();
+                        if (fr == null) {
+                            status.setText("连不上服务器");
+                            TextView t = Ui.text(MainActivity.this,
+                                    "服务器暂时不可达，局域网模式不受影响", 12, 0xFF9AA4B2, false);
+                            box.addView(t);
+                            return;
+                        }
+                        int people = 0;
+                        int open = 0;
+                        for (ArenaApi.Room r : fr) {
+                            people += r.players;
+                            if (r.state == 0) open++;
+                        }
+                        status.setText(fr.isEmpty() ? "暂无房间"
+                                : (open > 0 ? "在线 · " + open + " 间可进 · " + people + " 人"
+                                : "在线 · " + people + " 人在打"));
+                        if (fr.isEmpty()) {
+                            box.addView(Ui.text(MainActivity.this,
+                                    "现在没有开着的房间，先去局域网打一局", 12, 0xFF9AA4B2, false));
+                            return;
+                        }
+                        for (final ArenaApi.Room r : fr) box.addView(roomRow(r));
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** 首页里的一行房间：名字 + 状态 + 进入按钮 */
+    View roomRow(final ArenaApi.Room r) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(Ui.text(this, r.name, 14, 0xFFE6EDF3, true));
+        String meta = World.MODE_NAME[Math.max(0, Math.min(3, r.mode))]
+                + " · " + ArenaApi.stateName(r.state) + " · " + r.players + " 人";
+        if (r.humans > 0) meta += "（真人 " + r.humans + "）";
+        col.addView(Ui.text(this, meta, 11, 0xFF8B97A6, false));
+        row.addView(col, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        boolean joinable = r.state == 0;
+        TextView btn = Ui.button(this, joinable ? "进入" : "进行中", 
+                joinable ? 0xFF2E6DF6 : 0x332E6DF6,
+                joinable ? 0xFFFFFFFF : 0xFF8B97A6);
+        btn.setTextSize(13);
+        btn.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
+        btn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (r.state != 0) {
+                    toast("这局正在进行，等回到大厅再进（约 " + Math.max(10, 40 - r.time) + " 秒）");
+                    loadRooms();
+                    return;
+                }
+                connectOnline(r);
+            }
+        });
+        row.addView(btn, new LinearLayout.LayoutParams(
+                Ui.dp(this, 96), Ui.dp(this, 36)));
+        return row;
+    }
+
+    void connectOnline(final ArenaApi.Room room) {
+        toast("连接 " + room.name + " …");
+        new Thread(new Runnable() {
+            public void run() {
+                GameClient c = new GameClient();
+                try {
+                    String name = URLEncoder.encode(myName, "UTF-8");
+                    c.connectWs(ArenaApi.HOST, ArenaApi.PORT,
+                            "/arena/ws?room=" + room.id + "&mode=play&name=" + name, myName);
+                } catch (Exception e) {
+                    client = null;
+                    ui.post(new Runnable() {
+                        public void run() { toast("进不去：" + room.name + "，稍后再试"); }
+                    });
+                    return;
+                }
+                client = c;
+                session = c;
+                onlineRoom = room.name;
+                ui.post(new Runnable() {
+                    public void run() {
+                        menuAlive = false;
+                        showLobby(false);
+                    }
+                });
+            }
+        }).start();
     }
 
     String sanitize(String s) {
@@ -343,7 +540,9 @@ public class MainActivity extends Activity {
         p.addView(Ui.spacer(this, 4));
 
         String ipText = isHost ? ("本机 IP  " + GameClient.localIp() + "   端口 " + Proto.PORT_TCP)
-                : "已连接房主";
+                : ((onlineRoom != null && onlineRoom.length() > 0)
+                    ? ("在线房间 · " + onlineRoom + " · 服务器权威模拟")
+                    : "已连接房主");
         lobbyInfo = Ui.text(this, ipText, 13, 0xFF8B97A6, false);
         hostMode = isHost;
         lobbyInfo.setGravity(Gravity.CENTER);

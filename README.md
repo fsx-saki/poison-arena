@@ -3,6 +3,8 @@
 安卓端局域网联机小游戏。俯视 2.5D（垂直压缩 + 立绘投影 + 影子），方格地图上有草丛和水域，每人选一个**攻击方式不同**的角色，毒圈持续收缩，最后按**存活时间 + 伤害量**出排行榜。
 
 - 2~8 人同 WiFi 联机（房主手机就是服务器）
+- **在线房间**：服务器上常开两个公开房，手机上直接进，不用同一个 WiFi
+- **官网实时观战**：<http://183.66.27.21:21061/arena/> 能看到正在打的那一局（30 Hz 权威模拟 → 10 Hz 快照 → 浏览器 Canvas）
 - 单机也能玩：大厅里点「+ 机器人」补 AI
 - 纯 Java + Android 原生 Canvas，**零第三方依赖**，APK 约 2 MB（含梗角色贴图）
 
@@ -153,6 +155,30 @@
 
 端口：TCP `45455`（游戏），UDP `45454`（发现）。部分企业/校园 WiFi 会隔离客户端，此时广播发现失效，手输 IP 通常可用。
 
+## 在线联机（服务器房间）
+
+首页的「在线房间」列表直接读服务器的 `/arena/api/rooms`，点「进入」就进正在等待的房间：
+
+| 房间 | 模式 | 说明 |
+| --- | --- | --- |
+| `arena1` 毒圈乱斗·公开房 | 毒圈 | 4 个机器人自动循环开局，随时有画面可看 |
+| `arena2` 据点争夺·随时进 | 据点 | 4 个机器人待机，真人点准备才开 |
+
+- 传输层：手机 → nginx(:80) → 网关(`127.0.0.1:18090`) → 房间进程。手机上跑的是 **WebSocket**（`/arena/ws?room=&mode=play&name=`），上面仍然是原来那套长度前缀帧，所以 `GameClient` 只多了一个 `connectWs()`，上层代码一行没改
+- 服务端权威逻辑复用同一份 `World` + `GameServer`，只是以**无头模式**跑（`headless=true`：不加本机玩家、不建 UDP 发现、不渲染）。观战由 Java 侧直接吐 JSON（10 Hz，换图时才带 base64 地图）
+- **一房间一进程**：`MapData.tile` 是静态全局，两个房间塞进同一个 JVM 会互相踩地图，所以 `arena1`/`arena2` 各一个 systemd 服务（每个约 75 MB RSS）
+- 房间正在对局时连接会被 `DENY`（「房间已经开打，等这局结束再进」），客户端提示后回首页刷新列表；不做排队
+- 局域网模式完全保留，不联网也能开黑
+
+服务器部署（雨云 VPS，2 核 2 G）：
+
+```bash
+server/build.sh              # javac --release 17 → server/out/arena-server.jar
+server/deploy.sh             # 同步 jar / 网关 / 官网，装 systemd，重启
+```
+
+`deploy.sh` 会建 `arena-room1` / `arena-room2` / `arena-gateway` 三个服务，房间元数据写到 `/var/lib/arena/rooms/*.json`。nginx 侧只有三个 location：`/arena/api/`（反代）、`/arena/ws`（带 `Upgrade` 头、`proxy_read_timeout 3600s`）、`/arena/`（静态目录 `/www/wwwroot/arena`）。
+
 ## 构建
 
 需要 Android SDK（build-tools 34、platform android-34）与 JDK 17，**不需要 Gradle**：
@@ -183,7 +209,7 @@ adb shell am start -n com.fsx.poisonarena/.MainActivity --ez grassdemo true
 tools/logic-test.sh
 ```
 
-`tools/RoleTest.java` 造两个玩家、清空地图，逐条验 72 项：
+`tools/RoleTest.java` 造两个玩家、清空地图，逐条验 97 项（含「机器人必须会用近战/吼叫/抛掷角色出手」这类 AI 回归）：
 
 - **奶蛙**：蓄力 0.7s 的冲击波命中/击退/打完清掉，侧面、身后、射程外都不吃伤害
 - **火焰法师**：火球直击 + 火场灼烧 + 到期消失
@@ -196,19 +222,36 @@ tools/logic-test.sh
 
 改数值后先跑这个，比装模拟器快得多。
 
+想拿数据而不是感觉来调平衡，用机器人跑批量混战：
+
+```bash
+javac -d /tmp/bsim app/src/main/java/com/fsx/poisonarena/{World,MapData,Snap,Input,Proto,Result,Skill,Skills,Fx}.java tools/BalanceSim.java
+java -cp /tmp/bsim com.fsx.poisonarena.BalanceSim 30
+```
+
+输出每个角色的均伤 / 均杀 / 存活率。注意它衡量的是「同一个机器人脑子换不同角色」，只用来找明显过强或整局不还手的角色（v2.0 就是靠它发现「弹速为 0 的 5 个角色机器人永远不会出手」的）。
+
 ## 工程结构
 
 ```
 app/src/main/java/com/fsx/poisonarena/
-  MainActivity.java  菜单 / 大厅 / 结算界面（纯代码 UI）
+  MainActivity.java  首页（在线房间列表）/ 大厅 / 结算界面（纯代码 UI）
   GameView.java      2.5D 渲染、触屏输入、快照插值、本地预测、特效
   World.java         服务端权威模拟：移动、子弹、格挡、毒圈、BOT、结算、随机地图
   MapData.java       方格地图：地板 / 草丛 / 水 / 墙，草丛连通块（同块才互相可见）
   GameServer.java    房主端：TCP 接受连接、30Hz tick、广播、UDP 发现应答
-  GameClient.java    客户端：连接、收快照、发操作、局域网扫描
+  GameClient.java    客户端：连接、收快照、发操作、局域网扫描、WS 在线模式
+  WsSocket.java      极简 WebSocket 客户端（把 WS 连接当字节流给帧协议用）
+  ArenaApi.java      服务器房间列表（HTTP JSON）与官网地址
   Proto.java         帧格式（4B 长度 + 1B 类型 + 负载）
   Snap.java / Input.java / Result.java / Session.java / Ui.java
 app/src/main/res/    主题、字符串、矢量图标
+server/
+  ArenaMain.java     单房间无头入口（--room/--port/--mode/--bots，定时写房间 JSON）
+  arena_gateway.py   官网网关：房间 API + WebSocket 桥（纯标准库 asyncio）
+  build.sh/deploy.sh 服务端构建与一键部署
+site/                官网（index.html + app.css + app.js，无框架）
+tools/               logic-test.sh / RoleTest.java / BalanceSim.java / 贴图与特效烘焙脚本
 ```
 
 ### 关键实现点
@@ -238,7 +281,9 @@ app/src/main/res/    主题、字符串、矢量图标
 
 ## 已知限制 / 可以继续做
 
-- 断线不重连（掉线即退出本局）
+- 断线不重连（掉线即退出本局；在线房间同样，回首页重新进）
+- 在线房间只有两个、且「一进程一房间」：想加房间就再加一个 systemd 服务 + 网关白名单，不做动态开房
+- 对局中途进不去（服务端直接 DENY），没有观战进房、没有排队
 - 无音效（只有震屏和粒子反馈）
 - 老 7 个角色仍是纯代码画的立绘，梗角色用抠好的贴图；坤坤/蒜鸟目前还是 128px 的旧图，换更清的源图重跑 `style_meme.py` 即可
 - 机器人是启发式 AI（走位 + 预判 + 举盾 + 游走搜草），不会做真正的寻路

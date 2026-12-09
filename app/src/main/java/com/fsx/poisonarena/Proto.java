@@ -17,6 +17,7 @@ public final class Proto {
     public static final int SNAP = 12;    // S->C 世界快照
     public static final int OVER = 13;    // S->C 结算
     public static final int DENY = 14;    // S->C 拒绝进入
+    public static final int SPEC = 20;    // C->S 我要观战（只收快照，不进对局）
 
     public static final int PORT_TCP = 45455;
     public static final int PORT_UDP = 45454;

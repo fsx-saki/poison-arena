@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>神人vs入机 · Poison Arena</title>
+<meta name="description" content="安卓局域网 / 在线实时对战小游戏：15 个梗角色、技能与召唤师、毒圈与据点，官网可直接观战正在进行的对局。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#live">跳到实时对局</a>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="./">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>神人vs入机</span>
+    </a>
+    <nav aria-label="主导航">
+      <a href="#live">实时对局</a>
+      <a href="#modes">模式</a>
+      <a href="#roles">角色</a>
+      <a href="#how">怎么玩</a>
+      <a class="ghost" href="https://github.com/fsx-saki/poison-arena" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <p class="eyebrow">ANDROID · 2.5D 俯视射击 · 2–8 人</p>
+      <h1>十五个梗角色，<br>一局毒圈，一个据点。</h1>
+      <p class="lede">
+        方格地图、草丛与水域、持续收缩的毒圈；每个角色一套完全不同的开火方式和主动技能。
+        同 WiFi 局域网开房，或者直接进在线房间——官网还能实时看别人打。
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/fsx-saki/poison-arena/releases/latest" rel="noopener">
+          下载 APK
+          <span class="btn-sub" id="ver-badge">v2.0.0 · Android 5.0+</span>
+        </a>
+        <a class="btn" href="#live">看正在进行的对局</a>
+      </div>
+      <dl class="facts">
+        <div><dt>房间</dt><dd id="fact-rooms">—</dd></div>
+        <div><dt>在线人数</dt><dd id="fact-players">—</dd></div>
+        <div><dt>当前观战</dt><dd id="fact-viewers">—</dd></div>
+      </dl>
+    </div>
+
+    <div class="hero-art" aria-hidden="true">
+      <div class="art-grid"></div>
+      <div class="art-card c1"><span>哈基米</span><i>炸毛冲</i></div>
+      <div class="art-card c2"><span>大狗叫</span><i>狂吠</i></div>
+      <div class="art-card c3"><span>大肥鱼</span><i>跃水 · 咸鱼斩</i></div>
+      <div class="art-card c4"><span>坤坤</span><i>花式运球</i></div>
+      <div class="art-glow"></div>
+      <p class="art-foot">15 角色 · 4 模式 · 官网实时观战</p>
+    </div>
+  </section>
+
+  <section id="live" class="section wrap">
+    <div class="section-head">
+      <div>
+        <h2>实时对局</h2>
+        <p class="sub">服务端 30Hz 权威模拟，10Hz 快照推到浏览器。这里看到的就是正在打的那一局。</p>
+      </div>
+      <div class="live-pill" id="live-pill"><span class="dot"></span><span id="live-text">连接中</span></div>
+    </div>
+
+    <div class="live-grid">
+      <div class="stage">
+        <div class="stage-head">
+          <div class="stage-title">
+            <strong id="room-name">等待房间</strong>
+            <span id="room-meta" class="muted">—</span>
+          </div>
+          <div class="stage-tabs" id="room-tabs" role="tablist" aria-label="选择房间"></div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="map" width="960" height="960" aria-label="对局实时小地图"></canvas>
+          <div class="canvas-hud">
+            <span id="hud-state">—</span>
+            <span id="hud-zone">—</span>
+          </div>
+          <div class="canvas-empty" id="canvas-empty">暂无对局数据</div>
+        </div>
+      </div>
+
+      <aside class="board">
+        <div class="board-head">
+          <h3>战况</h3>
+          <span class="muted" id="board-mode">—</span>
+        </div>
+        <ol class="score" id="score"></ol>
+        <div class="board-foot">
+          <span id="board-note">按击杀排序</span>
+          <span class="muted" id="board-time">—</span>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="modes" class="section wrap">
+    <div class="section-head">
+      <div>
+        <h2>四种打法</h2>
+        <p class="sub">大厅里房主切模式，一局打完回大厅重来。</p>
+      </div>
+    </div>
+    <div class="cards four">
+      <article class="card"><h3>毒圈乱斗</h3><p>经典缩圈，六阶段，活到最后。排名按存活时间 + 伤害。</p></article>
+      <article class="card"><h3>无限复活</h3><p>死 3 秒原地复活，150 秒内看谁击杀多。</p></article>
+      <article class="card"><h3>训练营</h3><p>一个 300 血木桩，无限冷却、不缩圈、不结束，专练手感。</p></article>
+      <article class="card"><h3>据点争夺</h3><p>两队抢中心圈，站住每秒 +10，先到 60 分。</p></article>
+    </div>
+  </section>
+
+  <section id="roles" class="section wrap">
+    <div class="section-head">
+      <div>
+        <h2>十五个角色</h2>
+        <p class="sub">开火方式 + 一个主动技能 + 一个召唤师技能，选人界面 4 选 1 召唤师。</p>
+      </div>
+    </div>
+    <ul class="roles" id="roles-list"></ul>
+    <div class="summoner">
+      <h3>召唤师技能</h3>
+      <div class="chips">
+        <span><b>盾</b> 3 秒无敌 · 15s</span>
+        <span><b>闪</b> 瞬移 260 · 20s</span>
+        <span><b>疗</b> 回 40 血 · 25s</span>
+        <span><b>晕</b> 180 范围 1.2s · 22s</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="section wrap">
+    <div class="section-head">
+      <div>
+        <h2>怎么玩</h2>
+        <p class="sub">手机上两只手就够：左手走，右手打，技能键按住拖方向。</p>
+      </div>
+    </div>
+    <div class="cards three">
+      <article class="card">
+        <h3>1 · 进房</h3>
+        <p>首页「在线房间」直接进服务器上的公开房；同一 WiFi 也可以自己开房，房主手机就是服务端。</p>
+      </article>
+      <article class="card">
+        <h3>2 · 选人</h3>
+        <p>全员准备后进选人界面：点卡预览、再点确定锁定，召唤师技能 4 选 1。</p>
+      </article>
+      <article class="card">
+        <h3>3 · 开打</h3>
+        <p>右下普攻、左上技能、再上面召唤师。按住拖动，地上会画出这一下的作用范围。</p>
+      </article>
+    </div>
+    <div class="notice">
+      <p><b>关于在线联机：</b>游戏逻辑跑在我自己的一台小服务器上（2 核 2G，一到两个房间）。手机通过 WebSocket 接进房间，局域网模式仍然保留，不联网也能开黑。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <div>
+    <span class="brand small"><span class="brand-mark" aria-hidden="true"></span>神人vs入机</span>
+    <p class="muted">个人练习作品 · 纯 Java + Canvas · 零第三方依赖</p>
+  </div>
+  <div class="foot-links">
+    <a href="https://github.com/fsx-saki/poison-arena" rel="noopener">源码</a>
+    <a href="https://github.com/fsx-saki/poison-arena/releases" rel="noopener">版本记录</a>
+    <a href="/" >fsx.hl.cn</a>
+  </div>
+  <p class="fine">梗角色贴图来自网络，二次加工自用；特效部分来自 Kenney Particle Pack（CC0）。</p>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

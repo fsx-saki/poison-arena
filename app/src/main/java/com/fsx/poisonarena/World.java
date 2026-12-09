@@ -105,7 +105,7 @@ public class World {
             new Weapon("火焰法师", "起手 0.2 秒再甩火球，12 伤，落地烧一片", 0.95f, 12f, 300f, 0.94f, 10f, 1, 0f, 0f,
                     0xFFFFB74D, false, 0, 0f, SP_BURN, 0.22f, 0.30f),
             // 奶蛙：按住蓄力，松手朝一个方向推出一道冲击波
-            new Weapon("奶蛙", "按住攒劲，松手朝枪口推一道波，18~34 伤", 1.15f, 20f, 0f, 0f, 0f, 1, 0f, 0f,
+            new Weapon("奶蛙", "按住攒劲，松手朝枪口推一道波，16~29 伤", 1.28f, 20f, 0f, 0f, 0f, 1, 0f, 0f,
                     0xFFFFE066, false, 0, 0f, SP_WAVE, 0f, 0.12f),
             // 老牧师：圣光弹不造成伤害，只叠审判印记，3 层引爆；护盾挡不住光
             new Weapon("老牧师", "圣光不掉血，叠三层印记炸 34，盾挡不住", 0.50f, 0f, 640f, 0.82f, 9f, 1, 0f, 0f,
@@ -1464,7 +1464,7 @@ public class World {
         wv.speed = 620f + 280f * r;
         wv.reach = 250f + 250f * r;
         wv.halfW = 38f + 34f * r;
-        wv.dmg = 18f + 16f * r;
+        wv.dmg = 16f + 13f * r;
         wv.knock = 90f + 130f * r;
         wv.owner = p.id;
         wv.life = 0f;
@@ -1971,8 +1971,19 @@ public class World {
     void botThink(P p, float dt) {
         Weapon wp = WEAPONS[Math.abs(p.weapon) % WEAPONS.length];
         float prefer = BOT_PREF[Math.abs(p.weapon) % BOT_PREF.length];
-        float fireRange = wp.special == SP_WAVE ? 430f
-                : Math.min(wp.range() * 0.85f, 900f);
+        // 有些角色弹速为 0（近战 / 吼 / 抛掷），range() 会是 0；不单独给它们
+        // 一个交手距离，机器人就会一直不还手。
+        float fireRange;
+        switch (wp.special) {
+            case SP_WAVE: fireRange = 430f; break;
+            case SP_SLASH: fireRange = 120f; break;
+            case SP_SHOUT: fireRange = 155f; break;
+            case SP_DASH: fireRange = 165f; break;
+            case SP_SAUCE: fireRange = 330f; break;
+            case SP_FISH: fireRange = 330f; break;
+            default: fireRange = Math.min(wp.range() * 0.85f, 900f);
+        }
+        if (fireRange < 90f) fireRange = 90f;
         p.botT -= dt;
         p.botShieldT -= dt;
         if (p.botT <= 0) {
@@ -2079,16 +2090,17 @@ public class World {
             float a = (float) Math.atan2(py - p.y, px - p.x) + p.botErr;
             if (bd < fireRange) {
                 float mag = 1f;
-                if (wp.special == SP_LOB) {
+                if (wp.special == SP_LOB || wp.special == SP_SAUCE || wp.special == SP_FISH) {
                     float want = Math.max(LOB_MIN + 20, bd - 30);
                     mag = Math.max(0.15f, Math.min(1f,
                             (want - LOB_MIN) / (LOB_MAX - LOB_MIN)));
                 }
                 p.in.ax = (float) Math.cos(a) * mag;
                 p.in.ay = (float) Math.sin(a) * mag;
-                if (wp.special == SP_WAVE) {
-                    // 蓄到 0.75s 再松手，别一直按着
-                    p.in.fire = p.charge < 0.75f;
+                if (wp.special == SP_WAVE || wp.special == SP_SLASH) {
+                    // 蓄力类：攒到差不多就松手，别一直按着（否则永远不会出手）
+                    float want = wp.special == SP_WAVE ? 0.75f : CHARGE_MAX * 0.9f;
+                    p.in.fire = p.charge < want;
                 } else {
                     p.in.fire = true;
                 }
