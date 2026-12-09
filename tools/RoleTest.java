@@ -873,6 +873,17 @@ public class RoleTest {
         check("机器人狙击仍受射击间隔限制", botFired && !tooFast,
                 tooFast ? "有两次开火间隔 < 1s" : "间隔正常");
 
+        // ---- 边界限制框：人走到边上会被挡住，不会贴到地图最外沿 ----
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        World.P ep = w.byId(1);
+        ep.x = -World.FIELD + 20f;
+        ep.y = 0f;
+        ep.in.mx = -1f;
+        ep.in.my = 0f;
+        idle(w, 1.2f);
+        check("走不出限制框", ep.x >= -World.FIELD + World.PLAYER_R - 1f,
+                "x=" + ep.x + " 下限=" + (-World.FIELD + World.PLAYER_R));
+
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);
     }

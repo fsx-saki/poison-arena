@@ -9,6 +9,10 @@ import java.util.List;
  */
 public class World {
     public static final float HALF = MapData.worldHalf() * 1f;   // 地图半边长（与格子对齐）
+    /** 边界内留出的「限制框」宽度：人在框里活动，框外只留给镜头看 */
+    public static final float EDGE = 96f;
+    /** 人可以走到的半边长（±FIELD） */
+    public static final float FIELD = HALF - EDGE;
     public static final float START_R = 2000f;      // 初始毒圈半径（地图放大一倍，圈同比）
     public static final float PLAYER_R = 26f;
     public static final float SPEED = 250f;
@@ -439,8 +443,8 @@ public class World {
         // 草丛：一块一块长出来
         int patches = 38 + r.nextInt(16);
         for (int i = 0; i < patches; i++) {
-            int x = 3 + r.nextInt(MapData.W - 6);
-            int y = 3 + r.nextInt(MapData.H - 6);
+            int x = 2 + r.nextInt(MapData.W - 4);
+            int y = 2 + r.nextInt(MapData.H - 4);
             int n = 16 + r.nextInt(34);
             for (int k = 0; k < n; k++) {
                 int idx = y * MapData.W + x;
@@ -448,8 +452,8 @@ public class World {
                 int d = r.nextInt(4);
                 x += d == 0 ? 1 : d == 1 ? -1 : 0;
                 y += d == 2 ? 1 : d == 3 ? -1 : 0;
-                x = Math.max(1, Math.min(MapData.W - 2, x));
-                y = Math.max(1, Math.min(MapData.H - 2, y));
+                x = Math.max(2, Math.min(MapData.W - 3, x));
+                y = Math.max(2, Math.min(MapData.H - 3, y));
             }
         }
 
@@ -459,8 +463,8 @@ public class World {
         for (int i = 0; i < walls * 30 && made < walls; i++) {
             int bw = 2 + r.nextInt(4);
             int bh = 2 + r.nextInt(3);
-            int bx = 1 + r.nextInt(MapData.W - bw - 2);
-            int by = 1 + r.nextInt(MapData.H - bh - 2);
+            int bx = 2 + r.nextInt(MapData.W - bw - 4);
+            int by = 2 + r.nextInt(MapData.H - bh - 4);
             boolean ok = true;
             // 中央（据点圈 / 毒圈终点）留出空地，别把决赛圈变成迷宫
             float cxc = bx * MapData.TILE + bw * MapData.TILE * 0.5f - World.HALF;
@@ -771,8 +775,8 @@ public class World {
                 }
             }
         }
-        p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
-        p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
+        p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.x));
+        p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.y));
     }
 
     public void update(float dt) {
@@ -937,8 +941,8 @@ public class World {
             p.dashT -= dt;
             p.x += p.dashVX * dt;
             p.y += p.dashVY * dt;
-            p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
-            p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
+            p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.x));
+            p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.y));
             for (P q : players) {
                 if (!q.alive || q.id == p.id) continue;
                 if ((p.hitMask & (1 << (q.id & 31))) != 0) continue;
@@ -1013,8 +1017,8 @@ public class World {
                 ny = p.y;
             }
         }
-        p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
-        p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
+        p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, nx));
+        p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, ny));
 
         // ---- 开火 / 施法 ----
         p.fireCd -= dt;
@@ -1122,8 +1126,8 @@ public class World {
             addEvent(EV_WAVE, p.x, p.y, 70);
             p.x += (float) Math.cos(ang) * 260f;
             p.y += (float) Math.sin(ang) * 260f;
-            p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
-            p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
+            p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.x));
+            p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.y));
             pushOutOfBox(p);
             p.fireCd = 0f;            // 闪现取消后摇
             p.castT = 0f;
@@ -1238,8 +1242,8 @@ public class World {
                 addEvent(EV_VFX, p.x, p.y, Fx.pack(Fx.TRACE, 0.8f));
                 float nx = p.x + (float) Math.cos(p.facing) * s.range;
                 float ny = p.y + (float) Math.sin(p.facing) * s.range;
-                p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
-                p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
+                p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, nx));
+                p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, ny));
                 pushOutOfBox(p);
                 float r = s.radius > 0f ? s.radius : s.range;
                 hitArea(p, s, p.x, p.y, r, false);
@@ -1426,8 +1430,8 @@ public class World {
         if (!attackStep(p, 24f)) {
             p.x -= (float) Math.cos(p.facing) * 40f;
             p.y -= (float) Math.sin(p.facing) * 40f;
-            p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
-            p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
+            p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.x));
+            p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.y));
             pushOutOfBox(p);
         }
     }
@@ -1684,8 +1688,8 @@ public class World {
         if (l < 0.12f) return false;
         float nx = p.x + mx / l * dist;
         float ny = p.y + my / l * dist;
-        nx = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
-        ny = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
+        nx = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, nx));
+        ny = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, ny));
         boolean moved = false;
         if (free(nx, p.y)) { p.x = nx; moved = true; }
         if (free(p.x, ny)) { p.y = ny; moved = true; }
@@ -2016,8 +2020,8 @@ public class World {
                 double a = off + i * Math.PI * 2 / steps;
                 float x = p.x + (float) Math.cos(a) * rr;
                 float y = p.y + (float) Math.sin(a) * rr;
-                if (x < -HALF + PLAYER_R || x > HALF - PLAYER_R) continue;
-                if (y < -HALF + PLAYER_R || y > HALF - PLAYER_R) continue;
+                if (x < -FIELD + PLAYER_R || x > FIELD - PLAYER_R) continue;
+                if (y < -FIELD + PLAYER_R || y > FIELD - PLAYER_R) continue;
                 if (!free(x, y)) continue;
                 p.x = x;
                 p.y = y;

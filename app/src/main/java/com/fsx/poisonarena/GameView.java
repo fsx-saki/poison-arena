@@ -1044,12 +1044,75 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             }
         }
 
-        // 地图边界
+        // 地图外框
         paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(0x33FFFFFF);
         paint.setStrokeWidth(2f);
+        paint.setColor(0x33FFFFFF);
         rect.set(sx(-World.HALF), sy(-World.HALF), sx(World.HALF), sy(World.HALF));
         c.drawRect(rect, paint);
+
+        drawFieldFrame(c);
+    }
+
+    /**
+     * 边界内限制框：框里是能走的地方，框外那圈缓冲带只给镜头看。
+     * 以前人贴到地图最边上会踩到渲染越界，现在从玩法上就进不去。
+     */
+    void drawFieldFrame(Canvas c) {
+        float ox0 = sx(-World.HALF), oy0 = sy(-World.HALF);
+        float ox1 = sx(World.HALF), oy1 = sy(World.HALF);
+        float ix0 = sx(-World.FIELD), iy0 = sy(-World.FIELD);
+        float ix1 = sx(World.FIELD), iy1 = sy(World.FIELD);
+
+        // 缓冲带压暗 + 斜纹，一眼看出「这不是路」
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x88070B0E);
+        c.drawRect(ox0, oy0, ox1, iy0, paint);
+        c.drawRect(ox0, iy1, ox1, oy1, paint);
+        c.drawRect(ox0, iy0, ix0, iy1, paint);
+        c.drawRect(ix1, iy0, ox1, iy1, paint);
+        hatchBand(c, ox0, oy0, ox1, iy0);
+        hatchBand(c, ox0, iy1, ox1, oy1);
+        hatchBand(c, ox0, iy0, ix0, iy1);
+        hatchBand(c, ix1, iy0, ox1, iy1);
+
+        // 限制线：橙色虚线
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(2f, 2.6f * s));
+        paint.setColor(0xCCFFB300);
+        paint.setPathEffect(new android.graphics.DashPathEffect(
+                new float[]{18 * dp, 12 * dp}, 0f));
+        c.drawRect(ix0, iy0, ix1, iy1, paint);
+        paint.setPathEffect(null);
+
+        // 四角括号，画得更重一点
+        paint.setStrokeWidth(Math.max(3f, 5f * s));
+        paint.setColor(0xFFFFC107);
+        float k = Math.min(ix1 - ix0, iy1 - iy0) * 0.10f;
+        float kk = k * TILT;
+        c.drawLine(ix0, iy0, ix0 + k, iy0, paint);
+        c.drawLine(ix0, iy0, ix0, iy0 + kk, paint);
+        c.drawLine(ix1, iy0, ix1 - k, iy0, paint);
+        c.drawLine(ix1, iy0, ix1, iy0 + kk, paint);
+        c.drawLine(ix0, iy1, ix0 + k, iy1, paint);
+        c.drawLine(ix0, iy1, ix0, iy1 - kk, paint);
+        c.drawLine(ix1, iy1, ix1 - k, iy1, paint);
+        c.drawLine(ix1, iy1, ix1, iy1 - kk, paint);
+    }
+
+    /** 一条缓冲带里的斜纹（只在这条带子里画，别糊到场地里） */
+    void hatchBand(Canvas c, float x0, float y0, float x1, float y1) {
+        float hh = y1 - y0;
+        if (x1 - x0 < 1f || hh < 1f) return;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.5f, 2f * s));
+        paint.setColor(0x33FF8A65);
+        c.save();
+        c.clipRect(x0, y0, x1, y1);
+        for (float d = x0 - hh; d < x1; d += 26 * dp) {
+            c.drawLine(d, y0, d + hh, y1, paint);
+        }
+        c.restore();
     }
 
     // ---------- 拖动时的地面范围指示 ----------
@@ -1437,8 +1500,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     void drawEntities(Canvas c, Snap sn, float a, float dt, int viewer) {
         // 排序：地面 y 小的先画（远 -> 近）。玩家 >=0，墙用 -(tileIndex+1) 编码
         int n = sn.n;
-        int tx0 = tileX0(viewX0()) - 1, tx1 = Math.min(MapData.W - 1, tileX0(viewX1()) + 1);
-        int ty0 = tileY0(viewY0()) - 1, ty1 = Math.min(MapData.H - 1, tileY0(viewY1()) + 2);
+        int tx0 = Math.max(0, tileX0(viewX0()) - 1);
+        int tx1 = Math.min(MapData.W - 1, tileX0(viewX1()) + 1);
+        int ty0 = Math.max(0, tileY0(viewY0()) - 1);
+        int ty1 = Math.min(MapData.H - 1, tileY0(viewY1()) + 2);
         int maxWalls = (tx1 - tx0 + 1) * (ty1 - ty0 + 1);
         int need = n + Math.max(0, maxWalls);
         if (orderBuf == null || orderBuf.length < need) {
@@ -2459,6 +2524,14 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             paint.setColor(me ? 0xFFFFFFFF : PALETTE[Math.abs(sn.color[i]) % PALETTE.length]);
             c.drawCircle(px, py, (me ? 3.2f : 2.3f) * dp, paint);
         }
+
+        // 边界限制框
+        float fk = size / (2f * World.HALF);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1f * dp);
+        paint.setColor(0x99FFB300);
+        c.drawRect(cx0 - World.FIELD * fk, cy0 - World.FIELD * fk,
+                cx0 + World.FIELD * fk, cy0 + World.FIELD * fk, paint);
 
         // 外框
         paint.setStyle(Paint.Style.STROKE);
