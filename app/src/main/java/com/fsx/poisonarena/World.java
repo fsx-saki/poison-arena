@@ -102,7 +102,7 @@ public class World {
             new Weapon("步枪手", "按住连射，一发 7 点，弹道直", 0.24f, 7f, 820f, 1.0f, 7f, 1, 0f, 0f,
                     0xFFFFE082, true, 0, 0f, SP_NONE, 0f, 0f),
             // 单发：松手开火，一发穿透两个人，射程最远，有瞄准线
-            new Weapon("狙击手", "松手打一发 30 伤，能穿两个人，带瞄准线", 1.35f, 30f, 1800f, 1.2f, 5f, 1, 0f, 0f,
+            new Weapon("狙击手", "松手打一发 75 伤，能穿两个人，带瞄准线", 1.35f, 75f, 1800f, 1.2f, 5f, 1, 0f, 0f,
                     0xFF80D8FF, false, 2, 0f, SP_NONE, 0.05f, 0.12f),
             // 单发霰弹：近距离一梭子，把人轰退
             new Weapon("霰弹手", "松手一枪六颗弹丸，每颗 6 点，把人轰退 34", 0.75f, 6f, 760f, 0.42f, 6f, 6, 0.115f, 0f,
@@ -209,6 +209,9 @@ public class World {
     public static final float WATER_MUL = 0.62f;
     public static final float REVEAL_T = 0.75f;   // 开枪后短暂暴露
 
+    /** 呼吸回血：脱战 2 秒后每秒回 5 点，所有模式通用（木桩除外） */
+    public static final float REGEN_DELAY = 2f, REGEN_RATE = 5f;
+
     /** 调试开关：草丛视野演示地图（adb 启动时 --ez grassdemo true 打开） */
     public static boolean demoGrass;
 
@@ -232,6 +235,7 @@ public class World {
         public float capAcc;        // 攒分的小数余量
         public float deathT;
         public float poisonAcc;
+        public float hurtT;          // 距上次挨打过了多久（呼吸回血用）
 
         // bot 内部
         public float botT, botShieldT, botStrafe = 1f, botErr;
@@ -661,6 +665,7 @@ public class World {
             p.swingHit = false;
             p.fireCd = 0;
             p.poisonAcc = 0;
+            p.hurtT = 0f;
             p.deathT = 0;
             p.in.clear();
             p.revealT = 0;
@@ -929,6 +934,7 @@ public class World {
                 if ((p.hitMask & (1 << (q.id & 31))) != 0) continue;
                 if (dist(q.x, q.y, p.x, p.y) > PLAYER_R * 1.9f) continue;
                 p.hitMask |= 1 << (q.id & 31);
+                q.stun = Math.max(q.stun, 0.75f);      // 撞上就晕一下
                 damage(q, WEAPONS[W_PENGUIN].dmg, p.id, p.x, p.y, false);
                 knock(q, p.dashVX, p.dashVY, 45f);
                 q.slowT = Math.max(q.slowT, 1.0f);
@@ -1066,6 +1072,12 @@ public class World {
             }
         }
         p.firePrev = p.in.fire;
+
+        // 呼吸回血：脱战 2 秒后慢慢回（木桩不回）
+        p.hurtT += dt;
+        if (!p.dummy && p.hp > 0f && p.hp < 100f && p.hurtT > REGEN_DELAY) {
+            p.hp = Math.min(100f, p.hp + REGEN_RATE * dt);
+        }
 
         p.grassIdx = MapData.patchAt(p.x, p.y);
         p.revealT = Math.max(0f, p.revealT - dt);
@@ -1333,6 +1345,7 @@ public class World {
             p.combo++;
             p.comboT = 3f;
         }
+        attackStep(p, 46f);          // 汪完顺势往前压半步
     }
 
     /** 哈基米：贴脸哈一口，自己往后弹；哈满三下下一口炸毛 */
@@ -1377,16 +1390,19 @@ public class World {
             b.alive = true;
             if (bullets.size() < Proto.MAXB) bullets.add(b);
         }
-        // 哈完自己往后弹一截
-        p.x -= (float) Math.cos(p.facing) * 40f;
-        p.y -= (float) Math.sin(p.facing) * 40f;
-        p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
-        p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
-        pushOutOfBox(p);
+        // 哈一下顺势朝摇杆方向挪一小步；没推摇杆就照旧往后弹
+        if (!attackStep(p, 24f)) {
+            p.x -= (float) Math.cos(p.facing) * 40f;
+            p.y -= (float) Math.sin(p.facing) * 40f;
+            p.x = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.x));
+            p.y = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, p.y));
+            pushOutOfBox(p);
+        }
     }
 
     /** 大肥鱼：前方扇形咸鱼斩 */
     void doSlash(P p, Weapon w, float r) {
+        attackStep(p, 38f);          // 抡的同时朝摇杆方向挪半步，够得着人
         // 蓄力越久，后摇越长
         p.fireCd = (0.55f + 0.35f * r) * fireMul(p);
         p.castMax = 0f;
@@ -1451,7 +1467,8 @@ public class World {
             float mag = (float) Math.sqrt(ax * ax + ay * ay);
             if (mag < 0.18f) mag = 0.62f;
             mag = Math.min(1f, mag);
-            float dist = LOB_MIN + (LOB_MAX - LOB_MIN) * mag;
+            float minD = w.special == SP_SAUCE ? 80f : LOB_MIN;   // 酱板鸭可以贴脸扔
+            float dist = minD + (LOB_MAX - minD) * mag;
             dist = Math.round(dist / 20f) * 20f;
             float ang = p.castFacing > -9f ? p.castFacing : p.facing;
             G g = new G();
@@ -1629,6 +1646,21 @@ public class World {
                 && !MapData.solid(x, y);
     }
 
+    /** 平A时朝摇杆方向挪一小步；撞墙或没推摇杆就不动。返回是否真的挪了 */
+    boolean attackStep(P p, float dist) {
+        float mx = p.in.mx, my = p.in.my;
+        float l = (float) Math.sqrt(mx * mx + my * my);
+        if (l < 0.12f) return false;
+        float nx = p.x + mx / l * dist;
+        float ny = p.y + my / l * dist;
+        nx = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, nx));
+        ny = Math.max(-HALF + PLAYER_R, Math.min(HALF - PLAYER_R, ny));
+        boolean moved = false;
+        if (free(nx, p.y)) { p.x = nx; moved = true; }
+        if (free(p.x, ny)) { p.y = ny; moved = true; }
+        return moved;
+    }
+
     void separate() {
         if (mode == MODE_TRAINING) {
             for (int i = players.size() - 1; i >= 0; i--)
@@ -1691,9 +1723,15 @@ public class World {
             if (hitBox) {
                 if (b.special == SP_BALL && b.bounce > 0) {
                     // 篮球：撞墙弹回去，每弹一次更疼
+                    float bx0 = b.x - b.vx * dt, by0 = b.y - b.vy * dt;
+                    if (MapData.solid(bx0, by0)) {
+                        // 上一帧就在墙里（贴边生成 / 高速穿进去）：别再弹了，直接消失
+                        addEvent(EV_HIT, b.x, b.y, -1);
+                        bullets.remove(i);
+                        continue;
+                    }
                     b.bounce--;
                     b.dmg *= 1.15f;
-                    float bx0 = b.x - b.vx * dt, by0 = b.y - b.vy * dt;
                     boolean hitX = MapData.solid(bx0, b.y);
                     boolean hitY = MapData.solid(b.x, by0);
                     if (hitX == hitY) { b.vx = -b.vx; b.vy = -b.vy; }
@@ -1774,6 +1812,7 @@ public class World {
         if (p.reviveT > 0f) return;                  // 刚爬起来无敌一下
         int wid = Math.abs(p.weapon) % WEAPONS.length;
         if (wid == W_GARLIC) dmg *= 0.8f;             // 蒜鸟：都别打了
+        p.hurtT = 0f;
         addEvent(boom ? EV_BOOM : EV_HIT, x, y, p.id);
         addEvent(EV_DMG, x, y, Math.round(dmg));
         if (Math.abs(p.weapon) % WEAPONS.length == W_FISH) p.fishCalm = Math.max(p.fishCalm, 1.6f);
@@ -1891,6 +1930,7 @@ public class World {
             float dx = p.x - cx, dy = p.y - cy;
             float d = (float) Math.sqrt(dx * dx + dy * dy);
             if (d > radius) {
+                p.hurtT = 0f;
                 p.hp -= dps() * dt;
                 p.poisonAcc += dt;
                 if (p.poisonAcc > 0.45f) {

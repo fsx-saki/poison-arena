@@ -164,7 +164,7 @@ public class RoleTest {
         w.byId(2).x = 600f;
         before = w.byId(2).hp;
         shoot(w, 0.1f, 0.5f);
-        check("狙击手 30 伤", Math.abs(before - w.byId(2).hp - 30f) < 1.5f,
+        check("狙击手 75 伤", Math.abs(before - w.byId(2).hp - 75f) < 1.5f,
                 "掉血 " + (before - w.byId(2).hp));
 
         w = make(World.W_SHOTGUN, World.W_RIFLE);
@@ -699,6 +699,63 @@ public class RoleTest {
         check("机器人会大狗叫", dmgDoge > 0f, "dmg=" + dmgDoge);
         check("机器人会咕咕嘎嘎滑铲", botDash(20f), "dash=yes");
         check("机器人会抡咸鱼", dmgFish > 0f, "dmg=" + dmgFish);
+
+        // ---- 呼吸回血：脱战 2 秒后慢慢回 ----
+        w = make(World.W_RIFLE, World.W_RIFLE);
+        w.byId(1).hp = 50f;
+        w.byId(1).hurtT = 0f;
+        idle(w, 1.2f);
+        check("脱战 1 秒还不回血", Math.abs(w.byId(1).hp - 50f) < 0.6f, "hp=" + w.byId(1).hp);
+        idle(w, 2.2f);
+        check("脱战 2 秒后开始回血", w.byId(1).hp > 52f, "hp=" + w.byId(1).hp);
+
+        // ---- 滑铲撞人带晕 ----
+        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w.byId(2).x = 200f;
+        shoot(w, 0.2f, 0.2f);
+        check("滑铲撞人带晕", w.byId(2).stun > 0.3f, "stun=" + w.byId(2).stun);
+
+        // ---- 酱板鸭能贴脸扔（不再受 LOB_MIN 限制）----
+        w = make(World.W_SAUCE, World.W_RIFLE);
+        w.byId(2).x = 900f;
+        World.P sp = w.byId(1);
+        sp.in.ax = 0.3f;
+        sp.in.fire = true;
+        for (int i = 0; i < 8 && w.lobs.isEmpty(); i++) { sp.inAge = 0f; w.update(0.0333f); }
+        sp.in.fire = false;
+        float lobD = w.lobs.isEmpty() ? -1f
+                : (float) Math.hypot(w.lobs.get(0).tx - sp.x, w.lobs.get(0).ty - sp.y);
+        check("酱板鸭能贴脸扔", lobD > 0f && lobD < 260f, "落点 " + lobD);
+
+        // ---- 篮球掉进墙里不再无限反弹 ----
+        w = make(World.W_BALL, World.W_RIFLE);
+        w.byId(2).x = 900f;
+        shoot(w, 0.1f, 0.1f);
+        if (!w.bullets.isEmpty()) {
+            int bx = MapData.W / 2 + 3, by = MapData.H / 2;
+            MapData.tile[by * MapData.W + bx] = MapData.T_WALL;
+            MapData.rebuildPatches();
+            World.B bb = w.bullets.get(0);
+            bb.x = bx * MapData.TILE - World.HALF + 32f;
+            bb.y = by * MapData.TILE - World.HALF + 32f;
+            bb.vx = 300f;
+            bb.vy = 0f;
+            idle(w, 0.2f);
+        }
+        check("篮球卡进墙里会消失", w.bullets.isEmpty(), "bullets=" + w.bullets.size());
+
+        // ---- 平A小位移：大狗叫吼完朝摇杆方向压半步 ----
+        w = make(World.W_DOGE, World.W_RIFLE);
+        w.byId(2).x = 700f;
+        World.P dp = w.byId(1);
+        float dx0 = dp.x;
+        dp.in.mx = 1f; dp.in.my = 0f;
+        dp.in.ax = 1f; dp.in.ay = 0f; dp.in.fire = true;
+        dp.inAge = 0f;
+        w.update(0.0333f);
+        dp.in.mx = 0f; dp.in.my = 0f; dp.in.fire = false;
+        idle(w, 0.2f);
+        check("大狗叫吼完往前压", dp.x > dx0 + 30f, "x=" + dp.x);
 
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);
