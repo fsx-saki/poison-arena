@@ -251,20 +251,37 @@
     const cx = (x) => (x + world / 2) * k;
     const cy = (y) => (y + world / 2) * k;
 
-    // 毒圈：圈外压暗
-    const zx = cx(j.zx || 0), zy = cy(j.zy || 0), zr = (j.zr || 0) * k;
-    if (j.st === 3 || j.st === 2) {
+    // 毒圈（毒圈模式）：圈外压暗 + 粉紫色圈边，和手机端 drawPoison 一致
+    // 注意 zx/zy/zr 是「据点」专用坐标，毒圈用的是 cx/cy/r，两套别混用
+    if (j.mode === 0 && j.st >= 2 && (j.r || 0) > 0) {
+      const px = cx(j.cx || 0), py = cy(j.cy || 0);
+      const pr = Math.max(2, (j.r || 0) * k);
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, size, size);
-      ctx.arc(zx, zy, Math.max(2, zr), 0, Math.PI * 2, true);
-      ctx.fillStyle = 'rgba(255,82,82,.075)';
+      ctx.arc(px, py, pr, 0, Math.PI * 2, true);
+      ctx.fillStyle = 'rgba(74,27,92,.62)';
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
       ctx.fill();
       ctx.restore();
       ctx.beginPath();
-      ctx.arc(zx, zy, Math.max(2, zr), 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(61,220,132,.85)';
-      ctx.lineWidth = 1.4;
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,77,109,.62)';
+      ctx.lineWidth = Math.max(1.5, 3 * k);
+      ctx.stroke();
+    }
+
+    // 据点圈（据点模式）：中心蓝圈 + 比分
+    if (j.mode === 3) {
+      const px = cx(j.zx || 0), py = cy(j.zy || 0);
+      const pr = Math.max(2, (j.zr || 0) * k);
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(79,216,255,.13)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(79,216,255,.67)';
+      ctx.lineWidth = Math.max(1.5, 3 * k);
       ctx.stroke();
     }
 
@@ -278,7 +295,7 @@
     players.forEach((p) => {
       const x = cx(p.x), y = cy(p.y);
       const col = '#' + (p.c >>> 0).toString(16).padStart(6, '0');
-      const r = Math.max(3.2, 5.4 * k * 1.1);
+      const r = Math.max(3.2, 26 * k * 1.15);   // 和手机端 PLAYER_R=26 对齐
 
       if (!p.a) {
         ctx.globalAlpha = 0.32;
@@ -325,10 +342,11 @@
 
     if (!showP) showEmpty(j.st === 0 ? '房间在等人，真人准备后开局' : '正在选角色');
     el.hudState.textContent = `${STATE[j.st] || '—'}${j.cd ? ' · ' + j.cd + 's' : ''}`;
-    const zoneTxt = j.st === 3
-      ? (j.ph === 1 ? `毒圈收缩中 ${j.pl}s` : `下一圈 ${j.pl}s`)
-      : (MODE[j.mode] || '');
-    el.hudZone.textContent = zoneTxt + (j.sa || j.sb ? ` · ${j.sa}:${j.sb}` : '');
+    let zoneTxt;
+    if (j.mode === 3) zoneTxt = `据点 ${j.sa} : ${j.sb}`;
+    else if (j.mode === 0 && j.st === 3) zoneTxt = j.ph === 1 ? `毒圈收缩中 ${j.pl}s` : `下一圈 ${j.pl}s`;
+    else zoneTxt = MODE[j.mode] || '';
+    el.hudZone.textContent = zoneTxt;
   }
 
   /* ---------- 战况 ---------- */

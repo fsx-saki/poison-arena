@@ -694,19 +694,18 @@ public class RoleTest {
         // 这些角色 range() 是 0，机器人被判定成永远够不着，整局不还手）
         float dmgSauce = botDamage(World.W_SAUCE, 40f);
         float dmgDoge = botDamage(World.W_DOGE, 40f);
-        float dmgPenguin = botDamage(World.W_PENGUIN, 40f);
         float dmgFish = botDamage(World.W_FISH, 40f);
         check("机器人会扔酱板鸭", dmgSauce > 0f, "dmg=" + dmgSauce);
         check("机器人会大狗叫", dmgDoge > 0f, "dmg=" + dmgDoge);
-        check("机器人会咕咕嘎嘎滑铲", dmgPenguin > 0f, "dmg=" + dmgPenguin);
+        check("机器人会咕咕嘎嘎滑铲", botDash(20f), "dash=yes");
         check("机器人会抡咸鱼", dmgFish > 0f, "dmg=" + dmgFish);
 
         System.out.println(fails == 0 ? "\n全部通过" : "\n失败 " + fails + " 项");
         System.exit(fails == 0 ? 0 : 1);
     }
 
-    /** 6 个机器人全用同一个角色互殴 sec 秒，返回合计伤害 */
-    static float botDamage(int weapon, float sec) {
+    /** 8 个机器人全用同一个角色，站在一个很小的圈上（保证一开局就互相看见） */
+    static World botWorld(int weapon) {
         World w = new World();
         w.mode = World.MODE_POISON;
         w.reset();
@@ -718,7 +717,6 @@ public class RoleTest {
             p.picked = true;
         }
         w.startMatch();
-        // 摆成一个很小的圈，保证一开局就互相看见（否则随机出生点会让结果忽有忽无）
         for (int i = 0; i < 8; i++) {
             World.P p = w.players.get(i);
             float a = (float) (Math.PI * 2 * i / 8);
@@ -729,11 +727,31 @@ public class RoleTest {
         }
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
         MapData.rebuildPatches();
+        return w;
+    }
+
+    /** 机器人互殴 sec 秒，返回合计伤害 */
+    static float botDamage(int weapon, float sec) {
+        World w = botWorld(weapon);
         int n = (int) (sec / 0.0333f);
         for (int i = 0; i < n; i++) w.update(0.0333f);
         float d = 0f;
         for (World.P p : w.players) d += p.dmg;
         return d;
+    }
+
+    /**
+     * 咕咕嘎嘎的滑铲期间是无敌的，8 个同样的角色互撞时伤害天然会是 0，
+     * 所以这里不测伤害，只测「机器人到底有没有按下滑铲」。
+     */
+    static boolean botDash(float sec) {
+        World w = botWorld(World.W_PENGUIN);
+        int n = (int) (sec / 0.0333f);
+        for (int i = 0; i < n; i++) {
+            w.update(0.0333f);
+            for (World.P p : w.players) if (p.dashT > 0f) return true;
+        }
+        return false;
     }
 
 }

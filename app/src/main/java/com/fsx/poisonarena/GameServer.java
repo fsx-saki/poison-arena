@@ -656,6 +656,10 @@ public class GameServer implements Session {
                     .append(",\"zx\":").append(Math.round(world.zoneX))
                     .append(",\"zy\":").append(Math.round(world.zoneY))
                     .append(",\"zr\":").append(Math.round(world.zoneR))
+                    // 毒圈（收缩圈）和据点圈是两套坐标：z* 是据点专用，cx/cy/r 才是毒圈
+                    .append(",\"cx\":").append(Math.round(world.cx))
+                    .append(",\"cy\":").append(Math.round(world.cy))
+                    .append(",\"r\":").append(Math.round(world.radius))
                     .append(",\"sa\":").append(world.scoreA)
                     .append(",\"sb\":").append(world.scoreB)
                     .append(",\"ph\":").append(world.phaseMode)
