@@ -63,7 +63,7 @@ public class RoleTest {
         float before, dmg;
 
         // ---- 奶蛙：蓄力 0.7s 后朝正前方推出冲击波 ----
-        w = make(World.W_FROG, World.W_RIFLE);
+        w = make(World.W_FROG, World.W_SNIPER);
         w.byId(2).x = 200f;
         before = w.byId(2).hp;
         shoot(w, 0.7f, 0.9f);
@@ -73,7 +73,7 @@ public class RoleTest {
         check("冲击波打完就清掉", w.waves.isEmpty(), "waves=" + w.waves.size());
 
         // ---- 奶蛙：波是扇形，侧后方的人不吃伤害 ----
-        w = make(World.W_FROG, World.W_RIFLE);
+        w = make(World.W_FROG, World.W_SNIPER);
         w.byId(2).x = 150f;
         w.byId(2).y = 240f;         // 侧面 240，超出半宽
         before = w.byId(2).hp;
@@ -81,7 +81,7 @@ public class RoleTest {
         check("奶蛙侧面不伤", Math.abs(before - w.byId(2).hp) < 0.01f,
                 "只掉了 " + (before - w.byId(2).hp));
 
-        w = make(World.W_FROG, World.W_RIFLE);
+        w = make(World.W_FROG, World.W_SNIPER);
         w.byId(2).x = -200f;        // 身后
         before = w.byId(2).hp;
         shoot(w, 0.7f, 0.9f);
@@ -89,24 +89,15 @@ public class RoleTest {
                 "只掉了 " + (before - w.byId(2).hp));
 
         // ---- 奶蛙：射程外不伤（满蓄力最远 500） ----
-        w = make(World.W_FROG, World.W_RIFLE);
+        w = make(World.W_FROG, World.W_SNIPER);
         w.byId(2).x = 700f;
         before = w.byId(2).hp;
         shoot(w, 1.1f, 1.4f);
         check("奶蛙射程外无伤", Math.abs(before - w.byId(2).hp) < 0.01f,
                 "只掉了 " + (before - w.byId(2).hp));
 
-        // ---- 火焰法师：火球直击 12 + 落地火场持续烧 ----
-        w = make(World.W_FLAME, World.W_RIFLE);
-        w.byId(2).x = 200f;
-        before = w.byId(2).hp;
-        shoot(w, 0.1f, 3.4f);
-        dmg = before - w.byId(2).hp;
-        check("火球直击 + 火场", dmg >= 27f, "总掉血 " + dmg + "（12 直击 + 30 灼烧）");
-        check("火场到期消失", w.fires.isEmpty(), "fires=" + w.fires.size());
-
         // ---- 老牧师：叠 3 层引爆 34（圣光本身不打血） ----
-        w = make(World.W_PRIEST, World.W_RIFLE);
+        w = make(World.W_PRIEST, World.W_SNIPER);
         w.byId(2).x = 150f;
         before = w.byId(2).hp;
         for (int i = 0; i < 3; i++) shoot(w, 0.05f, 0.75f);
@@ -116,7 +107,7 @@ public class RoleTest {
         check("引爆后印记清零", w.byId(2).mark == 0, "mark=" + w.byId(2).mark);
 
         // ---- 老牧师：单发圣光不造成伤害，只叠印记 ----
-        w = make(World.W_PRIEST, World.W_RIFLE);
+        w = make(World.W_PRIEST, World.W_SNIPER);
         w.byId(2).x = 200f;
         before = w.byId(2).hp;
         shoot(w, 0.05f, 0.55f);
@@ -125,7 +116,7 @@ public class RoleTest {
         check("圣光挂 1 层印记", w.byId(2).mark == 1, "mark=" + w.byId(2).mark);
 
         // ---- 老牧师：举盾也挡不住圣光（照常叠印记） ----
-        w = make(World.W_PRIEST, World.W_RIFLE);
+        w = make(World.W_PRIEST, World.W_SNIPER);
         w.byId(2).x = 200f;
         w.byId(2).in.shield = true;
         float hp0 = w.byId(2).hp;
@@ -137,13 +128,13 @@ public class RoleTest {
                 "举盾照样被引爆，掉血 " + (hp0 - w.byId(2).hp));
 
         // ---- 老牧师：自己慢慢回血 ----
-        w = make(World.W_PRIEST, World.W_RIFLE);
+        w = make(World.W_PRIEST, World.W_SNIPER);
         w.byId(1).hp = 60f;
         idle(w, 3f);
         check("牧师回血", w.byId(1).hp > 65f, "hp=" + w.byId(1).hp);
 
         // ---- 老牧师：贴脸把敌人敲晕 ----
-        w = make(World.W_PRIEST, World.W_RIFLE);
+        w = make(World.W_PRIEST, World.W_SNIPER);
         w.byId(2).x = 60f;
         idle(w, 0.2f);
         check("牧师近身击晕", w.byId(2).stun > 0.5f, "stun=" + w.byId(2).stun);
@@ -153,27 +144,14 @@ public class RoleTest {
         check("眩晕不能移动", Math.abs(w.byId(2).x - sx) < 0.6f,
                 "位移 " + (w.byId(2).x - sx));
 
-        // ---- 旧角色没被带坏 ----
-        w = make(World.W_RIFLE, World.W_RIFLE);
-        w.byId(2).x = 400f;
-        before = w.byId(2).hp;
-        shoot(w, 2f, 0.5f);
-        check("步枪手连射", before - w.byId(2).hp > 40f, "掉血 " + (before - w.byId(2).hp));
-
-        w = make(World.W_SNIPER, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         w.byId(2).x = 600f;
         before = w.byId(2).hp;
         shoot(w, 0.1f, 0.5f);
         check("狙击手 75 伤", Math.abs(before - w.byId(2).hp - 75f) < 1.5f,
                 "掉血 " + (before - w.byId(2).hp));
 
-        w = make(World.W_SHOTGUN, World.W_RIFLE);
-        w.byId(2).x = 150f;
-        before = w.byId(2).hp;
-        shoot(w, 0.1f, 0.3f);
-        check("霰弹手多发命中", before - w.byId(2).hp >= 18f, "掉血 " + (before - w.byId(2).hp));
-
-        w = make(World.W_GRENADE, World.W_RIFLE);
+        w = make(World.W_GRENADE, World.W_SNIPER);
         w.byId(2).x = 520f;      // 满力投掷落点 520
         before = w.byId(2).hp;
         shoot(w, 0.1f, 1.6f);
@@ -181,7 +159,7 @@ public class RoleTest {
 
         // ================= 草丛视野 =================
         // 两块互不相连的草：patch 0 在 x≈0 附近，patch 1 在 x≈640 附近
-        World g = make(World.W_RIFLE, World.W_RIFLE);
+        World g = make(World.W_SNIPER, World.W_SNIPER);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
         for (int ty = MapData.H / 2; ty <= MapData.H / 2 + 2; ty++) {
             for (int tx = MapData.W / 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
@@ -212,26 +190,28 @@ public class RoleTest {
         g.update(0.0333f);
         check("重回草丛后再次隐身", !g.canSee(ga, gb), "A→B=" + g.canSee(ga, gb));
 
-        gb.facing = (float) Math.PI;   // 朝左开枪
+        gb.facing = (float) Math.PI;   // 朝左开枪，对面草里有人
         gb.in.ax = -1f; gb.in.ay = 0f;
         gb.in.fire = true;
         for (int i = 0; i < 3; i++) { gb.inAge = 0f; g.update(0.0333f); }
         gb.in.fire = false; gb.in.ax = 0f; gb.in.ay = 0f;
-        check("草丛里开枪立刻暴露", gb.revealT > 0.5f && g.canSee(ga, gb),
+        check("草丛里开枪但没打中不暴露", gb.revealT <= 0f && !g.canSee(ga, gb),
                 "revealT=" + gb.revealT);
-        idle(g, 0.9f);
-        check("暴露 0.75s 后重新隐身", gb.revealT <= 0f && !g.canSee(ga, gb),
+        idle(g, 0.6f);                // 子弹飞到对面，打中蹲草的 A
+        check("打中人才暴露", gb.revealT > 0.3f, "revealT=" + gb.revealT);
+        idle(g, 1.2f);
+        check("暴露结束重新隐身", gb.revealT <= 0f && !g.canSee(ga, gb),
                 "revealT=" + gb.revealT);
 
         // 奶蛙推波也会暴露自己（不是只有开枪才暴露）
-        World g2 = make(World.W_FROG, World.W_RIFLE);
+        World g2 = make(World.W_FROG, World.W_SNIPER);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
         for (int ty = MapData.H / 2; ty <= MapData.H / 2 + 2; ty++)
             for (int tx = MapData.W / 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
         MapData.rebuildPatches();
         World.P f1 = g2.byId(1), f2 = g2.byId(2);
         f1.x = 32f; f1.y = 32f;
-        f2.x = 700f; f2.y = 32f;
+        f2.x = 300f; f2.y = 32f;
         g2.update(0.0333f);
         f1.facing = 0f;
         f1.in.ax = 1f;
@@ -239,15 +219,15 @@ public class RoleTest {
         for (int i = 0; i < 21; i++) { f1.inAge = 0f; g2.update(0.0333f); }
         f1.in.fire = false;
         f1.in.ax = 0f;
-        g2.update(0.0333f);
-        check("奶蛙推波暴露自己", f1.revealT > 0.4f, "revealT=" + f1.revealT);
+        idle(g2, 0.5f);              // 等冲击波推到目标身上
+        check("奶蛙推波打中才暴露", f1.revealT > 0.4f, "revealT=" + f1.revealT);
 
         // ================= 梗角色 =================
         // ---- 酱板鸭：喷油穿人、低伤减速；技能起飞三秒 ----
-        w = make(World.W_SAUCE, World.W_RIFLE);
+        w = make(World.W_SAUCE, World.W_SNIPER);
         w.addPlayer(3, "C", false);
         World.P c3 = w.byId(3);
-        c3.weapon = World.W_RIFLE;
+        c3.weapon = World.W_SNIPER;
         c3.bot = false;
         c3.x = 300f; c3.y = 0f; c3.hp = 100f;
         c3.alive = true; c3.reviveT = 0f; c3.respawnT = 0f;
@@ -261,7 +241,7 @@ public class RoleTest {
         check("油喷到会减速", w.byId(2).slowT > 1f, "slowT=" + w.byId(2).slowT);
 
         // 起飞：三秒，期间无视地形
-        w = make(World.W_SAUCE, World.W_RIFLE);
+        w = make(World.W_SAUCE, World.W_SNIPER);
         w.byId(1).skillCd = 0f;
         w.byId(1).in.skill = 1;
         idle(w, 0.1f);
@@ -278,7 +258,7 @@ public class RoleTest {
         check("起飞能穿墙", w.byId(1).x > fxx + 60f, "x " + fxx + " -> " + w.byId(1).x);
 
         // ---- 酱板鸭：第一次倒下能爬起来，第二次才真死 ----
-        w = make(World.W_RIFLE, World.W_SAUCE);
+        w = make(World.W_SNIPER, World.W_SAUCE);
         w.byId(2).hp = 5f;
         w.damage(w.byId(2), 20f, 1, w.byId(2).x, w.byId(2).y, false);
         check("酱板鸭第一次不死", w.byId(2).alive && w.byId(2).hp >= 20f,
@@ -288,7 +268,7 @@ public class RoleTest {
         check("第二次死透", !w.byId(2).alive, "alive=" + w.byId(2).alive);
 
         // ---- 蒜鸟：不打血，只缴械 ----
-        w = make(World.W_GARLIC, World.W_RIFLE);
+        w = make(World.W_GARLIC, World.W_SNIPER);
         w.byId(2).x = 160f;
         before = w.byId(2).hp;
         shoot(w, 0.2f, 0.5f);
@@ -302,7 +282,7 @@ public class RoleTest {
         check("缴械期间开不了枪", w.bullets.isEmpty(), "bullets=" + w.bullets.size());
 
         // ---- 大狗叫：扇形吼 + 连中三次变爆发 ----
-        w = make(World.W_DOGE, World.W_RIFLE);
+        w = make(World.W_DOGE, World.W_SNIPER);
         w.byId(2).x = 120f;
         before = w.byId(2).hp;
         shoot(w, 0.2f, 0.4f);
@@ -326,7 +306,7 @@ public class RoleTest {
         check("爆发后计数清零", w.byId(1).combo == 0, "combo=" + w.byId(1).combo);
 
         // ---- 鸽... 大狗叫背后的不受伤 ----
-        w = make(World.W_DOGE, World.W_RIFLE);
+        w = make(World.W_DOGE, World.W_SNIPER);
         w.byId(2).x = -120f;
         before = w.byId(2).hp;
         shoot(w, 0.2f, 0.4f);
@@ -334,7 +314,7 @@ public class RoleTest {
                 "掉了 " + (before - w.byId(2).hp));
 
         // ---- 哈基米：连哈三下解锁炸毛 ----
-        w = make(World.W_HAJIMI, World.W_RIFLE);
+        w = make(World.W_HAJIMI, World.W_SNIPER);
         w.byId(2).x = 105f;
         shoot(w, 0.1f, 0.35f);
         check("哈气一下叠一层", w.byId(1).combo == 1, "combo=" + w.byId(1).combo);
@@ -353,7 +333,7 @@ public class RoleTest {
         check("炸毛后加速", w.byId(1).boostT > 0.5f, "boostT=" + w.byId(1).boostT);
 
         // ---- 叮咚鸡：鸣笛把草丛里的人照出来 ----
-        w = make(World.W_PING, World.W_RIFLE);
+        w = make(World.W_PING, World.W_SNIPER);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
         for (int ty = MapData.H / 2; ty <= MapData.H / 2 + 2; ty++)
             for (int tx = MapData.W / 2 + 6; tx <= MapData.W / 2 + 8; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_GRASS;
@@ -368,7 +348,7 @@ public class RoleTest {
                 "revealT=" + p2.revealT);
 
         // ---- 坤坤：篮球撞墙弹回来还在飞 ----
-        w = make(World.W_BALL, World.W_RIFLE);
+        w = make(World.W_BALL, World.W_SNIPER);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
         int wx0 = MapData.W / 2 + 4;
         int wy0 = MapData.H / 2;
@@ -382,13 +362,13 @@ public class RoleTest {
         check("篮球撞墙弹回", alive, "bullets=" + w.bullets.size());
 
         // ---- 咕咕嘎嘎：打它的人眼前一黑 ----
-        w = make(World.W_RIFLE, World.W_PENGUIN);
+        w = make(World.W_SNIPER, World.W_PENGUIN);
         w.byId(2).x = 160f;
-        shoot(w, 0.3f, 0.32f);
+        shoot(w, 0.15f, 0.12f);
         check("咕咕嘎嘎反制致盲", w.byId(1).blindT > 0.2f, "blindT=" + w.byId(1).blindT);
 
         // ---- 咕咕嘎嘎：滑铲位移 + 撞人 ----
-        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w = make(World.W_PENGUIN, World.W_SNIPER);
         w.byId(2).x = 150f;
         before = w.byId(2).hp;
         float x0 = w.byId(1).x;
@@ -397,7 +377,7 @@ public class RoleTest {
         check("滑铲撞人掉血", before - w.byId(2).hp > 5f, "掉了 " + (before - w.byId(2).hp));
 
         // ---- 大肥鱼：泡水里回血 ----
-        w = make(World.W_FISH, World.W_RIFLE);
+        w = make(World.W_FISH, World.W_SNIPER);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
         for (int ty = MapData.H / 2 - 2; ty <= MapData.H / 2 + 2; ty++)
             for (int tx = MapData.W / 2 - 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
@@ -409,7 +389,7 @@ public class RoleTest {
         check("大肥鱼水里回血", fp.hp > 52f, "hp=" + fp.hp);
 
         // ---- 大肥鱼：近身咸鱼斩 ----
-        w = make(World.W_FISH, World.W_RIFLE);
+        w = make(World.W_FISH, World.W_SNIPER);
         w.byId(1).facing = 0f;
         w.byId(2).x = 100f;
         before = w.byId(2).hp;
@@ -424,7 +404,7 @@ public class RoleTest {
                 "fireCd=" + cdAfterSlash);
 
         // ---- 大肥鱼：背身斩不到 ----
-        w = make(World.W_FISH, World.W_RIFLE);
+        w = make(World.W_FISH, World.W_SNIPER);
         w.byId(1).facing = 0f;
         w.byId(2).x = -100f;
         before = w.byId(2).hp;
@@ -434,7 +414,7 @@ public class RoleTest {
                 "掉了 " + (before - w.byId(2).hp));
 
         // ---- 大肥鱼：满血泡水攒临时血 ----
-        w = make(World.W_FISH, World.W_RIFLE);
+        w = make(World.W_FISH, World.W_SNIPER);
         java.util.Arrays.fill(MapData.tile, (byte) MapData.T_FLOOR);
         for (int ty = MapData.H / 2 - 2; ty <= MapData.H / 2 + 2; ty++)
             for (int tx = MapData.W / 2 - 2; tx <= MapData.W / 2 + 2; tx++) MapData.tile[ty * MapData.W + tx] = MapData.T_WATER;
@@ -449,7 +429,7 @@ public class RoleTest {
                 "tempHp=" + fish.tempHp + " hp=" + fish.hp);
 
         // ---- 咕咕嘎嘎：滑铲期间无敌 ----
-        w = make(World.W_RIFLE, World.W_PENGUIN);
+        w = make(World.W_SNIPER, World.W_PENGUIN);
         World.P pg = w.byId(2);
         pg.dashT = 0.2f;
         float php = pg.hp;
@@ -458,7 +438,7 @@ public class RoleTest {
 
         // ================= 召唤师技能 =================
         // 盾：3 秒无敌
-        w = make(World.W_RIFLE, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         World.P sa = w.byId(1);
         sa.summoner = World.SUM_SHIELD;
         sa.in.summoner = 1;
@@ -470,7 +450,7 @@ public class RoleTest {
         check("盾有冷却", sa.sumCd > 14f, "sumCd=" + sa.sumCd);
 
         // 闪现：朝枪口方向瞬移约 260
-        w = make(World.W_RIFLE, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         sa = w.byId(1);
         sa.facing = 0f;
         sa.x = 0f; sa.y = 0f; sa.summoner = World.SUM_FLASH;
@@ -479,7 +459,7 @@ public class RoleTest {
         check("闪现往前 260", sa.x > 200f && sa.x < 300f, "x=" + sa.x);
 
         // 治疗：回 40
-        w = make(World.W_RIFLE, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         sa = w.byId(1);
         sa.hp = 40f; sa.summoner = World.SUM_HEAL;
         sa.in.summoner = 1;
@@ -487,7 +467,7 @@ public class RoleTest {
         check("治疗回 40", sa.hp >= 78f, "hp=" + sa.hp);
 
         // 眩晕：周围敌人被晕
-        w = make(World.W_RIFLE, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         sa = w.byId(1);
         w.byId(2).x = 100f; w.byId(2).y = 0f;
         sa.summoner = World.SUM_STUN;
@@ -502,16 +482,8 @@ public class RoleTest {
         check("冷却中放不出", sa.sumCd > 4f, "sumCd=" + sa.sumCd);
 
         // ================= 角色技能 =================
-        // 步枪：五发扫射
-        w = make(World.W_RIFLE, World.W_RIFLE);
-        sa = w.byId(1);
-        sa.in.skill = 1;
-        w.update(0.0333f);
-        check("步枪技能五连发", w.bullets.size() >= 5, "bullets=" + w.bullets.size());
-        check("技能进冷却", sa.skillCd > 8f, "skillCd=" + sa.skillCd);
-
         // 奶蛙：回血
-        w = make(World.W_FROG, World.W_RIFLE);
+        w = make(World.W_FROG, World.W_SNIPER);
         sa = w.byId(1);
         sa.hp = 50f;
         sa.in.skill = 1;
@@ -519,7 +491,7 @@ public class RoleTest {
         check("奶蛙技能回血", sa.hp > 80f, "hp=" + sa.hp);
 
         // 大狗叫：技能直接爆发（不吃连击）
-        w = make(World.W_DOGE, World.W_RIFLE);
+        w = make(World.W_DOGE, World.W_SNIPER);
         sa = w.byId(1);
         sa.facing = 0f;
         w.byId(2).x = 150f;
@@ -531,7 +503,7 @@ public class RoleTest {
                 "掉了 " + (bhp - w.byId(2).hp));
 
         // 狙击：贯穿弹
-        w = make(World.W_SNIPER, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         sa = w.byId(1);
         sa.in.skill = 1;
         w.update(0.0333f);
@@ -540,7 +512,7 @@ public class RoleTest {
         check("狙击技能是贯穿弹", pierce, "bullets=" + w.bullets.size());
 
         // 叮咚鸡：长鸣照出远处敌人
-        w = make(World.W_PING, World.W_RIFLE);
+        w = make(World.W_PING, World.W_SNIPER);
         sa = w.byId(1);
         w.byId(2).x = 300f;
         w.byId(2).y = 0f;
@@ -584,11 +556,11 @@ public class RoleTest {
             Skill sk = Skills.of(i);
             if (sk == null || sk.role != i || sk.name == null || sk.name.isEmpty() || sk.cd <= 0f) missing++;
         }
-        check("15 个角色都配了技能数据", missing == 0, "missing=" + missing);
+        check(World.WEAPONS.length + " 个角色都配了技能数据", missing == 0, "missing=" + missing);
 
         boolean allCast = true;
         for (int i = 0; i < World.WEAPONS.length; i++) {
-            World cw = make(i, World.W_RIFLE);
+            World cw = make(i, World.W_SNIPER);
             World.P me = cw.byId(1);
             me.skillCd = 0f;
             me.in.skill = 1;
@@ -604,28 +576,20 @@ public class RoleTest {
         check("特效打包往返", Fx.idOf(Fx.pack(Fx.WATER, 1.5f)) == Fx.WATER
                         && Math.abs(Fx.scaleOf(Fx.pack(Fx.WATER, 1.5f)) - 1.5f) < 0.01f,
                 "packed=" + Fx.pack(Fx.WATER, 1.5f));
-        check("技能都带特效编号", Skills.of(World.W_FLAME).vfx == Fx.FIRE
+        check("技能都带特效编号", Skills.of(World.W_GRENADE).vfx == Fx.FIRE
                         && Skills.of(World.W_FISH).vfx == Fx.WATER
                         && Skills.of(World.W_DOGE).vfx == Fx.SHOCK,
                 "");
 
-        // 火墙：三道火
-        w = make(World.W_FLAME, World.W_RIFLE);
-        w.byId(1).facing = 0f;
-        w.byId(1).skillCd = 0f;
-        w.byId(1).in.skill = 1;
-        idle(w, 0.05f);
-        check("火墙铺三道火", w.fires.size() == 3, "fires=" + w.fires.size());
-
         // 三连炮：三颗榴弹，落点错开
-        w = make(World.W_GRENADE, World.W_RIFLE);
+        w = make(World.W_GRENADE, World.W_SNIPER);
         w.byId(1).skillCd = 0f;
         w.byId(1).in.skill = 1;
         idle(w, 0.05f);
         check("三连炮三颗榴弹", w.lobs.size() == 3, "lobs=" + w.lobs.size());
 
         // 蒜雾：八发缴械弹
-        w = make(World.W_GARLIC, World.W_RIFLE);
+        w = make(World.W_GARLIC, World.W_SNIPER);
         w.byId(1).skillCd = 0f;
         w.byId(1).in.skill = 1;
         idle(w, 0.05f);
@@ -634,7 +598,7 @@ public class RoleTest {
         check("蒜雾八方向缴械弹", disarmBullets == 8, "n=" + disarmBullets);
 
         // 长鸣：大范围显形 + 减速
-        w = make(World.W_PING, World.W_RIFLE);
+        w = make(World.W_PING, World.W_SNIPER);
         w.byId(2).x = 300f;
         w.byId(2).revealT = 0f;
         w.byId(2).slowT = 0f;
@@ -645,7 +609,7 @@ public class RoleTest {
                 "reveal=" + w.byId(2).revealT + " slow=" + w.byId(2).slowT);
 
         // 审判：直接两层印记
-        w = make(World.W_PRIEST, World.W_RIFLE);
+        w = make(World.W_PRIEST, World.W_SNIPER);
         w.byId(2).x = 150f;
         w.byId(2).mark = 0;
         w.byId(1).skillCd = 0f;
@@ -654,7 +618,7 @@ public class RoleTest {
         check("审判挂两层印记", w.byId(2).mark == 2, "mark=" + w.byId(2).mark);
 
         // 连滑：两段位移
-        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w = make(World.W_PENGUIN, World.W_SNIPER);
         w.byId(1).facing = 0f;
         w.byId(1).skillCd = 0f;
         w.byId(1).in.skill = 1;
@@ -667,7 +631,7 @@ public class RoleTest {
                 "x=" + w.byId(1).x + " dashT=" + w.byId(1).dashT);
 
         // 跃水：位移 + 回血
-        w = make(World.W_FISH, World.W_RIFLE);
+        w = make(World.W_FISH, World.W_SNIPER);
         w.byId(1).x = 0f;
         w.byId(1).facing = 0f;
         w.byId(1).hp = 50f;
@@ -679,7 +643,7 @@ public class RoleTest {
                 "x=" + w.byId(1).x + " hp=" + w.byId(1).hp);
 
         // 狂吠：无视连击直接爆发
-        w = make(World.W_DOGE, World.W_RIFLE);
+        w = make(World.W_DOGE, World.W_SNIPER);
         w.byId(2).x = 150f;
         w.byId(1).facing = 0f;
         w.byId(1).combo = 0;
@@ -690,22 +654,12 @@ public class RoleTest {
         check("狂吠无视连击直接爆发", before - w.byId(2).hp >= 23f,
                 "dmg=" + (before - w.byId(2).hp));
 
-        // 压制：五连发扇形，正面能扫到
-        w = make(World.W_RIFLE, World.W_RIFLE);
-        w.byId(1).facing = 0f;
-        w.byId(2).x = 200f;
-        before = w.byId(2).hp;
-        w.byId(1).skillCd = 0f;
-        w.byId(1).in.skill = 1;
-        idle(w, 0.4f);
-        check("压制扫到正面敌人", before - w.byId(2).hp >= 7f, "dmg=" + (before - w.byId(2).hp));
-
         // 贯穿：一发穿三人
-        w = make(World.W_SNIPER, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         w.byId(1).facing = 0f;
         w.addPlayer(3, "C", false);
         World.P c = w.byId(3);
-        c.weapon = World.W_RIFLE;
+        c.weapon = World.W_SNIPER;
         c.bot = false;
         c.x = 340f; c.y = 0f; c.hp = 100f;
         c.alive = true; c.reviveT = 0f; c.respawnT = 0f;
@@ -728,7 +682,7 @@ public class RoleTest {
         check("机器人会抡咸鱼", dmgFish > 0f, "dmg=" + dmgFish);
 
         // ---- 呼吸回血：脱战 2 秒后慢慢回 ----
-        w = make(World.W_RIFLE, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         w.byId(1).hp = 50f;
         w.byId(1).hurtT = 0f;
         idle(w, 1.2f);
@@ -737,13 +691,13 @@ public class RoleTest {
         check("脱战 2 秒后开始回血", w.byId(1).hp > 52f, "hp=" + w.byId(1).hp);
 
         // ---- 滑铲撞人带晕 ----
-        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w = make(World.W_PENGUIN, World.W_SNIPER);
         w.byId(2).x = 200f;
         shoot(w, 0.2f, 0.2f);
         check("滑铲撞人带晕", w.byId(2).stun > 0.3f, "stun=" + w.byId(2).stun);
 
         // ---- 篮球掉进墙里不再无限反弹 ----
-        w = make(World.W_BALL, World.W_RIFLE);
+        w = make(World.W_BALL, World.W_SNIPER);
         w.byId(2).x = 900f;
         shoot(w, 0.1f, 0.1f);
         if (!w.bullets.isEmpty()) {
@@ -760,7 +714,7 @@ public class RoleTest {
         check("篮球卡进墙里会消失", w.bullets.isEmpty(), "bullets=" + w.bullets.size());
 
         // ---- 平A小位移：大狗叫吼完朝摇杆方向压半步 ----
-        w = make(World.W_DOGE, World.W_RIFLE);
+        w = make(World.W_DOGE, World.W_SNIPER);
         w.byId(2).x = 700f;
         World.P dp = w.byId(1);
         float dx0 = dp.x;
@@ -776,18 +730,18 @@ public class RoleTest {
         check("大狗叫吼完往前压", dp.x > dx0 + 30f, "x=" + dp.x);
 
         // ---- 普攻后摇已取消，只剩射击间隔 ----
-        w = make(World.W_RIFLE, World.W_RIFLE);
-        w.byId(2).x = 900f;
+        w = make(World.W_PING, World.W_SNIPER);
+        w.byId(2).x = 400f;
         World.P rp = w.byId(1);
         rp.in.fire = true; rp.in.ax = 1f; rp.in.ay = 0f;
         rp.inAge = 0f;
         w.update(0.0333f);
-        check("普攻没有后摇，只剩射击间隔", rp.fireCd > 0.1f && rp.fireCd <= 0.25f,
+        check("普攻没有后摇，只剩射击间隔", rp.fireCd > 0.5f && rp.fireCd <= 0.6f,
                 "fireCd=" + rp.fireCd);
         rp.in.fire = false;
 
         // ---- 哈基米：0.5 秒内连续命中越哈越疼 ----
-        w = make(World.W_HAJIMI, World.W_RIFLE);
+        w = make(World.W_HAJIMI, World.W_SNIPER);
         float[] hd = new float[3];
         for (int k = 0; k < 3; k++) {
             w.byId(1).x = 0f;
@@ -809,7 +763,7 @@ public class RoleTest {
                 "三下 " + hd[0] + " / " + hd[1] + " / " + hd[2]);
 
         // ---- 大狗叫：蓄得越久扇面越大 ----
-        w = make(World.W_DOGE, World.W_RIFLE);
+        w = make(World.W_DOGE, World.W_SNIPER);
         w.byId(2).x = 300f;
         before = w.byId(2).hp;
         shoot(w, 0.05f, 0.4f);
@@ -823,7 +777,7 @@ public class RoleTest {
                 "掉了 " + (before - w.byId(2).hp));
 
         // ---- 玩家单发：连着两次松手，两次都一定打得出去 ----
-        w = make(World.W_SNIPER, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         w.byId(2).x = 700f;
         w.byId(2).hp = 300f;           // 血加厚一点，才分得清打了几发
         World.P snp = w.byId(1);
@@ -850,7 +804,7 @@ public class RoleTest {
         bw.enterSelect();
         bw.byId(1).weapon = World.W_SNIPER;
         bw.byId(1).picked = true;
-        bw.byId(2).weapon = World.W_RIFLE;
+        bw.byId(2).weapon = World.W_SNIPER;
         bw.byId(2).picked = true;
         bw.startMatch();
         for (int i = 0; i < 300 && bw.state != World.PLAYING; i++) bw.update(0.0333f);
@@ -880,7 +834,7 @@ public class RoleTest {
                 tooFast ? "有两次开火间隔 < 1s" : "间隔正常");
 
         // ---- 边界限制框：人走到边上会被挡住，不会贴到地图最外沿 ----
-        w = make(World.W_RIFLE, World.W_RIFLE);
+        w = make(World.W_SNIPER, World.W_SNIPER);
         World.P ep = w.byId(1);
         ep.x = -World.FIELD + 20f;
         ep.y = 0f;
@@ -891,7 +845,7 @@ public class RoleTest {
                 "x=" + ep.x + " 下限=" + (-World.FIELD + World.PLAYER_R));
 
         // ---- 叮咚鸡：命中召唤虚影，1 秒一只，最多 5 只，5 秒后散 ----
-        w = make(World.W_PING, World.W_RIFLE);
+        w = make(World.W_PING, World.W_SNIPER);
         w.byId(2).x = 160f;
         w.byId(2).hp = 100f;
         shoot(w, 0.2f, 0.5f);
@@ -916,26 +870,26 @@ public class RoleTest {
         check("虚影会跟着一起普攻", w.byId(2).hp < 100f, "hp=" + w.byId(2).hp);
 
         // 长鸣：照到几个敌人就立刻多几只
-        w = make(World.W_PING, World.W_RIFLE);
+        w = make(World.W_PING, World.W_SNIPER);
         World.P pgn = w.byId(1);
         pgn.x = 0f;
         pgn.y = 0f;
         w.byId(2).x = 200f;
         w.addPlayer(3, "C", false);
         World.P c4 = w.byId(3);
-        c4.weapon = World.W_RIFLE;
+        c4.weapon = World.W_SNIPER;
         c4.bot = false;
         c4.x = -260f; c4.y = 0f; c4.hp = 100f;
         c4.alive = true; c4.reviveT = 0f; c4.respawnT = 0f;
         w.addPlayer(4, "D", false);
         World.P c5 = w.byId(4);
-        c5.weapon = World.W_RIFLE;
+        c5.weapon = World.W_SNIPER;
         c5.bot = false;
         c5.x = 0f; c5.y = 300f; c5.hp = 100f;
         c5.alive = true; c5.reviveT = 0f; c5.respawnT = 0f;
         w.addPlayer(5, "E", false);
         World.P c6 = w.byId(5);
-        c6.weapon = World.W_RIFLE;
+        c6.weapon = World.W_SNIPER;
         c6.bot = false;
         c6.x = 2000f; c6.y = 2000f; c6.hp = 100f;   // 太远，不算命中
         c6.alive = true; c6.reviveT = 0f; c6.respawnT = 0f;
@@ -958,7 +912,7 @@ public class RoleTest {
         check("虚影 5 秒后消失", w.phantoms.isEmpty(), "虚影=" + w.phantoms.size());
 
         // ---- 咕咕嘎嘎滑铲晕 1.5 秒 ----
-        w = make(World.W_PENGUIN, World.W_RIFLE);
+        w = make(World.W_PENGUIN, World.W_SNIPER);
         w.byId(1).facing = 0f;
         w.byId(2).x = 150f;
         w.byId(1).in.fire = true;

@@ -36,7 +36,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.5.8";
+    public static final String VERSION = "v2.5.9";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.addView(Ui.text(this, "神人vs入机", 31, 0xFF3DDC84, true));
-        titleCol.addView(Ui.text(this, "在线联机 · 局域网 · 15 个梗角色", 12, 0xFF8B97A6, false));
+        titleCol.addView(Ui.text(this, "在线联机 · 局域网 · 12 个角色", 12, 0xFF8B97A6, false));
         head.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView badge = Ui.text(this, VERSION, 11, 0xFF06210F, true);
         badge.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
@@ -725,9 +725,7 @@ public class MainActivity extends Activity {
     static int roleColor(int k) {
         switch (Math.abs(k) % World.WEAPONS.length) {
             case World.W_SNIPER: return 0xFF80D8FF;
-            case World.W_SHOTGUN: return 0xFFFFAB91;
             case World.W_GRENADE: return 0xFFA5D6A7;
-            case World.W_FLAME: return 0xFFFFB74D;
             case World.W_FROG: return 0xFFFFE066;
             case World.W_PRIEST: return 0xFFFFF59D;
             case World.W_SAUCE: return 0xFFC97B4A;
@@ -1189,11 +1187,8 @@ public class MainActivity extends Activity {
 
     static String shortDesc(int idx) {
         switch (idx) {
-            case World.W_RIFLE: return "按住连射";
             case World.W_SNIPER: return "远程穿透";
-            case World.W_SHOTGUN: return "近身轰退";
             case World.W_GRENADE: return "摇杆投掷";
-            case World.W_FLAME: return "火球留火场";
             case World.W_FROG: return "蓄力冲击波";
             case World.W_PRIEST: return "三层印记引爆";
             case World.W_SAUCE: return "砸完留酱";
@@ -1589,10 +1584,8 @@ public class MainActivity extends Activity {
                     lerpColor(col, dark, 0.6f));
             rr(c, cx + u * 0.06f, by - u * 0.64f, cx + u * 0.44f, by, u * 0.16f,
                     lerpColor(col, dark, 0.6f));
-            // 身体（宽窄按角色区分）
-            float bw = kind == World.W_SHOTGUN ? 1.02f
-                    : kind == World.W_SNIPER ? 0.74f
-                    : kind == World.W_GRENADE ? 1.00f : 0.90f;
+            // 身体
+            float bw = 0.90f;
             rr(c, cx - u * bw, by - u * 2.02f, cx + u * bw, by - u * 0.46f, u * 0.44f, col);
             // 头
             circle(c, cx, by - u * 2.44f, u * 0.56f, headCol);
@@ -1601,50 +1594,6 @@ public class MainActivity extends Activity {
             circle(c, cx + u * 0.20f, by - u * 2.48f, u * 0.075f, dark);
 
             switch (kind) {
-                case World.W_RIFLE:
-                    line(c, cx + u * 0.42f, by - u * 1.46f, cx + u * 1.62f, by - u * 1.72f,
-                            u * 0.19f, 0xFF313B47);
-                    line(c, cx + u * 1.18f, by - u * 1.63f, cx + u * 1.62f, by - u * 1.72f,
-                            u * 0.13f, col);
-                    break;
-                case World.W_SNIPER:
-                    line(c, cx + u * 0.40f, by - u * 1.42f, cx + u * 2.25f, by - u * 1.60f,
-                            u * 0.13f, 0xFF313B47);
-                    circle(c, cx + u * 0.95f, by - u * 1.50f, u * 0.13f, 0xFF80D8FF);
-                    // 兜帽
-                    p.setStyle(Paint.Style.FILL);
-                    p.setColor(lerpColor(col, dark, 0.35f));
-                    pathReset(cx - u * 0.70f, by - u * 2.40f, cx + u * 0.70f, by - u * 2.40f);
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(u * 0.22f);
-                    p.setColor(lerpColor(col, dark, 0.25f));
-                    rect.set(cx - u * 0.66f, by - u * 3.00f, cx + u * 0.66f, by - u * 1.80f);
-                    c.drawArc(rect, 200f, 140f, false, p);
-                    break;
-                case World.W_SHOTGUN:
-                    line(c, cx + u * 0.45f, by - u * 1.44f, cx + u * 1.30f, by - u * 1.56f,
-                            u * 0.34f, 0xFF313B47);
-                    line(c, cx + u * 1.24f, by - u * 1.55f, cx + u * 1.30f, by - u * 1.56f,
-                            u * 0.30f, col);
-                    break;
-                case World.W_GRENADE:
-                    // 胸前的包 + 引线
-                    circle(c, cx + u * 0.02f, by - u * 1.05f, u * 0.34f, 0xFF6D4C41);
-                    line(c, cx + u * 0.18f, by - u * 1.32f, cx + u * 0.42f, by - u * 1.56f,
-                            u * 0.07f, 0xFFD7CCC8);
-                    circle(c, cx + u * 0.46f, by - u * 1.62f, u * 0.11f,
-                            0xFFFFB300);
-                    break;
-                case World.W_FLAME: {
-                    // 法杖 + 顶端火球（闪动）
-                    line(c, cx + u * 1.02f, by - u * 0.20f, cx + u * 1.02f, by - u * 2.10f,
-                            u * 0.10f, 0xFF4E4034);
-                    float f = 0.82f + 0.18f * (float) Math.sin(now * 0.009f);
-                    circle(c, cx + u * 1.02f, by - u * 2.22f, u * 0.40f * f, 0x66FF7043);
-                    circle(c, cx + u * 1.02f, by - u * 2.22f, u * 0.26f * f, 0xCCFFB74D);
-                    circle(c, cx + u * 1.02f, by - u * 2.22f, u * 0.12f * f, 0xFFFFF3E0);
-                    break;
-                }
                 case World.W_PRIEST: {
                     // 头顶光环
                     p.setStyle(Paint.Style.STROKE);
@@ -1667,9 +1616,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        void pathReset(float x0, float y0, float x1, float y1) {
-            rect.set(x0, y0, x1, y1);
-        }
     }
 
     /** 数值条：左标签 + 右进度 */
@@ -1721,12 +1667,32 @@ public class MainActivity extends Activity {
                 p.setColor((col & 0xFFFFFF) | 0x44000000);
                 c.drawCircle(cx, cy, r, p);
                 android.graphics.Path clip = new android.graphics.Path();
+                p.setFilterBitmap(true);
+                if (World.isPhoto(kind)) {
+                    // 实拍方图：方形裁切，不抠图
+                    float side = r * 1.92f;
+                    float l = cx - side / 2f, t = cy - side / 2f;
+                    clip.addRoundRect(new android.graphics.RectF(l, t, l + side, t + side),
+                            side * 0.16f, side * 0.16f, android.graphics.Path.Direction.CW);
+                    c.save();
+                    c.clipPath(clip);
+                    float k = side / Math.min(mb.getWidth(), mb.getHeight());
+                    float bw = mb.getWidth() * k, bh = mb.getHeight() * k;
+                    rect.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f);
+                    c.drawBitmap(mb, null, rect, p);
+                    c.restore();
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(Math.max(1f, r * 0.08f));
+                    p.setColor((col & 0xFFFFFF) | 0xCC000000);
+                    rect.set(l, t, l + side, t + side);
+                    c.drawRoundRect(rect, side * 0.16f, side * 0.16f, p);
+                    return;
+                }
                 clip.addCircle(cx, cy, r * 0.96f, android.graphics.Path.Direction.CW);
                 c.save();
                 c.clipPath(clip);
                 float k = Math.min(w, h) * 1.02f / Math.max(mb.getWidth(), mb.getHeight());
                 float bw = mb.getWidth() * k, bh = mb.getHeight() * k;
-                p.setFilterBitmap(true);
                 rect.set(cx - bw / 2f, cy - bh / 2f + bh * 0.06f, cx + bw / 2f, cy + bh / 2f + bh * 0.06f);
                 c.drawBitmap(mb, null, rect, p);
                 c.restore();
@@ -1749,33 +1715,6 @@ public class MainActivity extends Activity {
             float u = r * 0.46f;
             p.setStrokeCap(Paint.Cap.ROUND);
             switch (kind) {
-                case World.W_SNIPER:
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(u * 0.26f);
-                    c.drawLine(cx - u, cy + u * 0.35f, cx + u, cy - u * 0.35f, p);
-                    p.setStyle(Paint.Style.FILL);
-                    c.drawCircle(cx + u * 0.55f, cy - u * 0.2f, u * 0.26f, p);
-                    break;
-                case World.W_SHOTGUN:
-                    for (int k = -1; k <= 1; k++)
-                        c.drawCircle(cx + k * u * 0.62f, cy, u * 0.26f, p);
-                    break;
-                case World.W_GRENADE:
-                    c.drawCircle(cx, cy + u * 0.15f, u * 0.58f, p);
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(u * 0.18f);
-                    c.drawLine(cx + u * 0.1f, cy - u * 0.5f, cx + u * 0.45f, cy - u * 0.9f, p);
-                    break;
-                case World.W_FLAME: {
-                    android.graphics.Path f = new android.graphics.Path();
-                    f.moveTo(cx, cy - u);
-                    f.lineTo(cx + u * 0.72f, cy + u * 0.72f);
-                    f.lineTo(cx, cy + u * 0.30f);
-                    f.lineTo(cx - u * 0.72f, cy + u * 0.72f);
-                    f.close();
-                    c.drawPath(f, p);
-                    break;
-                }
                 case World.W_FROG:
                     c.drawCircle(cx - u * 0.42f, cy - u * 0.15f, u * 0.36f, p);
                     c.drawCircle(cx + u * 0.42f, cy - u * 0.15f, u * 0.36f, p);

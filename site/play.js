@@ -18,8 +18,7 @@
   const WORLD = MAPN * TILE, HALF = WORLD / 2;
 
   const WEAPONS = [
-    ['步枪手', '连射'], ['狙击手', '一枪穿两人'], ['霰弹手', '贴脸六连'],
-    ['榴弹手', '抛射爆炸'], ['火焰法师', '烧地'], ['奶蛙', '蓄力冲击'],
+    ['血鹰', '一枪穿两人'], ['炸弹兵', '抛射爆炸'], ['奶蛙', '蓄力冲击'],
     ['老牧师', '印记'], ['酱板鸭', '投掷'], ['蒜鸟', '气味'],
     ['大狗叫', '吼'], ['哈基米', '连哈'], ['叮咚鸡', '叮咚'],
     ['坤坤', '滑铲'], ['咕咕嘎嘎', '冲刺'], ['大肥鱼', '咸鱼'],
@@ -29,11 +28,12 @@
     '#BA68C8', '#4DD0E1', '#F06292', '#A1887F'];
   const TILE_COL = { 1: '#1B3323', 2: '#153546', 3: '#2E3A3E' };
   // 梗角色贴图（和 App 的 drawable-nodpi 同一份）
-  const MEME_FILE = {
-    5: 'meme_naiwa', 7: 'meme_jiangbanya', 8: 'meme_suanniao', 9: 'meme_dagou',
-    10: 'meme_hajimi', 11: 'meme_dingdongji', 12: 'meme_kunkun',
-    13: 'meme_gugugaga', 14: 'meme_dafeiyu',
-  };
+  const WEAPONS = [
+    ['血鹰', '一枪穿两人'], ['炸弹兵', '抛射爆炸'], ['奶蛙', '蓄力冲击'],
+    ['老牧师', '印记'], ['酱板鸭', '投掷'], ['蒜鸟', '气味'],
+    ['大狗叫', '吼'], ['哈基米', '连哈'], ['叮咚鸡', '叮咚'],
+    ['坤坤', '滑铲'], ['咕咕嘎嘎', '冲刺'], ['大肥鱼', '咸鱼'],
+  ];
   // 快照事件 → 程序化特效（命中、格挡、死亡、爆炸、治疗）
   const FX_KIND = { 1: 1, 2: 1, 3: 1, 5: 1, 9: 1 };
   const IMG = {};
@@ -758,7 +758,7 @@
 
   function myKind() {
     const p = myPlayer();
-    return p ? Math.abs(p.w) % 15 : 0;
+    return p ? Math.abs(p.w) % 12 : 0;
   }
 
   /* ---------------- 预测与插值 ---------------- */
@@ -1021,7 +1021,7 @@
       }
       const col = p.dummy ? '#9E9E9E' : PALETTE[Math.abs(p.c) % PALETTE.length];
       const rr = 26;
-      const file = MEME_FILE[Math.abs(p.w) % 15];
+      const file = MEME_FILE[Math.abs(p.w) % 12];
       const im = file ? IMG[file] : null;
       const useSprite = !!(im && im.complete && im.naturalWidth > 0);
       const bodyH = useSprite ? rr * 4.0 : rr * 2;

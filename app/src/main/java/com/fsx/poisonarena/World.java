@@ -18,39 +18,41 @@ public class World {
     public static final float SPEED = 250f;
     public static final float SPEED_SHIELD = 105f;
     // ---- 角色 / 武器（每个角色一套完全不同的打法）----
-    public static final int W_RIFLE = 0, W_SNIPER = 1, W_SHOTGUN = 2, W_GRENADE = 3,
-            W_FLAME = 4, W_FROG = 5, W_PRIEST = 6,
-            W_SAUCE = 7, W_GARLIC = 8, W_DOGE = 9, W_HAJIMI = 10,
-            W_PING = 11, W_BALL = 12, W_PENGUIN = 13, W_FISH = 14;
+    public static final int W_SNIPER = 0, W_GRENADE = 1, W_FROG = 2, W_PRIEST = 3,
+            W_SAUCE = 4, W_GARLIC = 5, W_DOGE = 6, W_HAJIMI = 7,
+            W_PING = 8, W_BALL = 9, W_PENGUIN = 10, W_FISH = 11;
 
     /** 武器特殊行为 */
     public static final int SP_NONE = 0, SP_LOB = 1, SP_BURN = 2, SP_WAVE = 3, SP_MARK = 4,
             SP_SAUCE = 5, SP_DISARM = 6, SP_SHOUT = 7, SP_HISS = 8,
             SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12, SP_SLASH = 13, SP_OIL = 14;
 
-    /** 梗角色贴图（drawable-nodpi 里的资源名）。奶蛙不在 7~14 的连续段里，用 memeIndex 映射。 */
-    public static final String[] MEME_PIC = {
+    /** 角色立绘（drawable-nodpi 里的资源名），按角色 id 一一对应；null = 没有贴图，用几何画法。 */
+    public static final String[] PIC = {
+            "role_xueying", "role_zhadanbing", "meme_naiwa", null,
             "meme_jiangbanya", "meme_suanniao", "meme_dagou", "meme_hajimi",
-            "meme_dingdongji", "meme_kunkun", "meme_gugugaga", "meme_dafeiyu",
-            "meme_naiwa"
+            "meme_dingdongji", "meme_kunkun", "meme_gugugaga", "meme_dafeiyu"
     };
 
-    /** 角色 id → MEME_PIC 下标；不是贴图角色返回 -1。 */
+    /** 角色 id → 贴图下标；没有贴图的角色返回 -1。 */
     public static int memeIndex(int w) {
         int k = Math.abs(w) % WEAPONS.length;
-        if (k == W_FROG) return MEME_PIC.length - 1;
-        int i = k - W_SAUCE;
-        if (i >= 0 && i < MEME_PIC.length - 1) return i;
-        return -1;
+        return PIC[k] == null ? -1 : k;
     }
 
     public static boolean isMeme(int w) {
         return memeIndex(w) >= 0;
     }
 
+    /** 实拍方图（血鹰 / 炸弹兵）：图标画成方形，不做圆形裁切 */
+    public static boolean isPhoto(int w) {
+        int k = Math.abs(w) % WEAPONS.length;
+        return k == W_SNIPER || k == W_GRENADE;
+    }
+
     public static String memePic(int w) {
         int i = memeIndex(w);
-        return i < 0 ? MEME_PIC[0] : MEME_PIC[i];
+        return i < 0 ? PIC[0] : PIC[i];
     }
 
     public static final class Weapon {
@@ -102,21 +104,12 @@ public class World {
     }
 
     public static final Weapon[] WEAPONS = {
-            // 连射：按住不放，弹道直、射速快，靠走位拉扯
-            new Weapon("步枪手", "按住连射，一发 7 点，弹道直", 0.24f, 7f, 820f, 1.0f, 7f, 1, 0f, 0f,
-                    0xFFFFE082, true, 0, 0f, SP_NONE, 0f, 0f),
-            // 单发：松手开火，一发穿透两个人，射程最远，有瞄准线
-            new Weapon("狙击手", "松手打一发 75 伤，能穿两个人，带瞄准线", 1.35f, 75f, 1800f, 1.2f, 5f, 1, 0f, 0f,
+            // 血鹰：单发，松手开火，一发穿透两个人，射程最远，有瞄准线
+            new Weapon("血鹰", "松手打一发 75 伤，能穿两个人，带瞄准线", 1.35f, 75f, 1800f, 1.2f, 5f, 1, 0f, 0f,
                     0xFF80D8FF, false, 2, 0f, SP_NONE, 0.05f, 0f),
-            // 单发霰弹：近距离一梭子，把人轰退
-            new Weapon("霰弹手", "松手一枪六颗弹丸，每颗 6 点，把人轰退 34", 0.75f, 6f, 760f, 0.42f, 6f, 6, 0.115f, 0f,
-                    0xFFFFAB91, false, 0, 34f, SP_NONE, 0f, 0f),
-            // 单发榴弹：曲线慢弹，命中炸一片；落点按摇杆幅度算，有预览
-            new Weapon("榴弹手", "拖得越远扔得越远，爆炸半径 110", 1.05f, 16f, 560f, 0.85f, 11f, 1, 0f, 115f,
+            // 炸弹兵：单发榴弹，曲线慢弹，命中炸一片；落点按摇杆幅度算，有预览
+            new Weapon("炸弹兵", "拖得越远扔得越远，爆炸半径 110", 1.05f, 16f, 560f, 0.85f, 11f, 1, 0f, 115f,
                     0xFFA5D6A7, false, 0, 16f, SP_LOB, 0.10f, 0f),
-            // 火焰法师：起手 0.22s，火球慢飞，落地留火场
-            new Weapon("火焰法师", "起手 0.2 秒再甩火球，12 伤，落地烧一片", 0.95f, 12f, 300f, 0.94f, 10f, 1, 0f, 0f,
-                    0xFFFFB74D, false, 0, 0f, SP_BURN, 0.22f, 0f),
             // 奶蛙：按住蓄力，松手朝一个方向推出一道冲击波
             new Weapon("奶蛙", "按住攒劲，松手朝枪口推一道波，16~29 伤", 1.28f, 20f, 0f, 0f, 0f, 1, 0f, 0f,
                     0xFFFFE066, false, 0, 0f, SP_WAVE, 0f, 0f),
@@ -514,7 +507,7 @@ public class World {
         p.name = name == null || name.isEmpty() ? ("玩家" + id) : name;
         p.bot = bot;
         p.color = id % 8;
-        p.weapon = W_RIFLE;
+        p.weapon = W_SNIPER;
         p.alive = state == LOBBY;
         p.hp = 100f;
         p.ready = bot;          // 机器人自动就绪
@@ -663,7 +656,7 @@ public class World {
                 d.dummy = true;
                 d.bot = false;
                 d.color = 0xFF9E9E9E;
-                d.weapon = W_RIFLE;
+                d.weapon = W_SNIPER;
                 players.add(d);
             }
         }
@@ -1060,7 +1053,6 @@ public class World {
         if (w.special == SP_SHOUT) {
             if (canFire) {
                 p.charge = Math.min(CHARGE_MAX, p.charge + dt);
-                if (p.charge > 0.3f) p.revealT = Math.max(p.revealT, 0.25f);
             } else if (p.charge > 0.03f && (!p.bot || p.fireCd <= 0f)) {
                 doShout(p, w, p.charge);
                 p.charge = 0f;
@@ -1070,7 +1062,6 @@ public class World {
         } else if (w.special == SP_SLASH) {
             if (canFire) {
                 p.charge = Math.min(CHARGE_MAX, p.charge + dt);
-                if (p.charge > 0.4f) p.revealT = Math.max(p.revealT, 0.25f);
             } else if (p.charge > 0.05f && (!p.bot || p.fireCd <= 0f)) {
                 doSlash(p, w, Math.min(1f, p.charge / CHARGE_MAX));
                 p.charge = 0f;
@@ -1080,12 +1071,10 @@ public class World {
         } else if (w.special == SP_WAVE) {
             if (canFire) {
                 p.charge = Math.min(CHARGE_MAX, p.charge + dt);
-                if (p.charge > 0.5f) p.revealT = Math.max(p.revealT, 0.3f);
             } else if (p.charge > 0.03f && (!p.bot || p.fireCd <= 0f)) {
                 releaseWave(p, w, p.charge);
                 p.charge = 0f;
                 p.fireCd = w.cd + w.recover;
-                p.revealT = REVEAL_T;
             } else if (p.charge > 0f) {
                 p.charge = Math.max(0f, p.charge - dt * 2.5f);
             }
@@ -1105,10 +1094,8 @@ public class World {
                 p.castAimY = p.in.ay;
                 p.castFacing = p.facing;
                 p.fireCd = (w.cd + w.recover + w.windup) * fireMul(p);
-                p.revealT = Math.max(p.revealT, 0.25f);
             } else {
                 p.fireCd = (w.cd + w.recover) * fireMul(p);
-                p.revealT = REVEAL_T;
                 shoot(p, w);
             }
         }
@@ -1188,7 +1175,6 @@ public class World {
         int k = Math.abs(p.weapon) % WEAPONS.length;
         Skill s = Skills.of(k);
         p.skillCd = s.cd;
-        p.revealT = Math.max(p.revealT, REVEAL_T);
         p.castT = 0f;
         p.charge = 0f;
         if (s.recover > 0f) p.fireCd = Math.max(p.fireCd, s.recover);
@@ -1383,7 +1369,6 @@ public class World {
         float kb = big ? 220f : w.knock;
         p.fireCd = (big ? 1.15f : w.cd + w.recover) * fireMul(p);
         p.castMax = 0f;
-        p.revealT = REVEAL_T;
         addEvent(big ? EV_JUDGE : EV_SHOUT, p.x, p.y, (int) radius);
         addArc(p.x, p.y, (float) Math.toDegrees(p.facing), radius, big ? 78f : 70f);
         boolean hitAny = false;
@@ -1445,7 +1430,6 @@ public class World {
             p.boostT = 1.5f;
             p.fireCd = 0.55f;
             p.castMax = 0f;
-            p.revealT = REVEAL_T;
             addEvent(EV_JUDGE, p.x, p.y, 200);
             addArc(p.x, p.y, 0f, 200f, 180f);
             for (P q : players) {
@@ -1459,7 +1443,6 @@ public class World {
         }
         p.fireCd = w.cd;
         p.castMax = 0f;
-        p.revealT = 0.18f;
         p.combo++;
         p.comboT = 1.6f;        // 哈三下之间不能停太久
         addArc(p.x, p.y, (float) Math.toDegrees(p.facing), 95f, 42f);
@@ -1494,7 +1477,6 @@ public class World {
         attackStep(p, 38f);          // 抡的同时朝摇杆方向挪半步，够得着人
         p.fireCd = w.cd * fireMul(p);           // 后摇取消，只留挥砍后的攻击间隔
         p.castMax = 0f;
-        p.revealT = REVEAL_T;
         p.fishCalm = 1.6f;
         p.swingMax = 0.32f + 0.10f * r;
         p.swingT = p.swingMax;
@@ -1541,7 +1523,6 @@ public class World {
         p.hitMask = 0;
         p.fireCd = w.cd + w.recover;
         p.castMax = 0f;
-        p.revealT = REVEAL_T;
         addEvent(EV_WAVE, p.x, p.y, 60);
     }
 
@@ -1762,7 +1743,7 @@ public class World {
                 d.dummy = true;
                 d.bot = false;
                 d.color = 0xFF9E9E9E;
-                d.weapon = W_RIFLE;
+                d.weapon = W_SNIPER;
                 players.add(d);
             }
         }
@@ -1940,6 +1921,8 @@ public class World {
         p.hp -= dmg;
         P owner = byId(ownerId);
         if (owner != null) owner.dmg += Math.round(dmg);
+        // 草丛里攻击：只有真的打到人才会露头（开枪/放技能本身不暴露）
+        if (owner != null && owner.grassIdx >= 0) owner.revealT = Math.max(owner.revealT, REVEAL_T);
         // 咕咕嘎嘎：谁打它谁眼前一黑
         if (wid == W_PENGUIN && owner != null) owner.blindT = Math.max(owner.blindT, 0.5f);
         if (p.hp <= 0) {

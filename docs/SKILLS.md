@@ -4,7 +4,7 @@
 
 ```
 Skill.java     一个技能的不可变数据（释放方式 / 形状 / 数值 / 效果位 / 特效）
-Skills.java    注册表：15 个角色各一条，同时导出给 UI 用的名字 / 说明 / 冷却
+Skills.java    注册表：12 个角色各一条，同时导出给 UI 用的名字 / 说明 / 冷却
 Fx.java        特效库：编号 + 贴图种类 + 主色 + 粒子数量，服务端与客户端共用
 World.castSkill  通用执行器：按 mode 解释数据，按 effects 结算效果
 GameView.previewSkill  按同一份数据画拖动预览

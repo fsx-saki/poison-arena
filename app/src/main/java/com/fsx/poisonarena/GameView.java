@@ -87,7 +87,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     };
     static final int FXMAX = 48;
     final Bitmap[] fxBmp = new Bitmap[FXDEF.length];
-    final Bitmap[] memeBmp = new Bitmap[World.MEME_PIC.length];
+    final Bitmap[] memeBmp = new Bitmap[World.PIC.length];
     Bitmap fishBmp;
     final int[] fxKind = new int[FXMAX];
     final float[] fxX = new float[FXMAX], fxY = new float[FXMAX];
@@ -145,10 +145,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     float pendDirX, pendDirY;
     float skillDenyT, sumDenyT;            // 冷却中点了技能键的提示
 
-    /** 自己当前角色（没有快照时按步枪算） */
+    /** 自己当前角色（没有快照时按血鹰算） */
     int myWeapon() {
         int mi = cur == null || myId < 0 ? -1 : cur.indexOf(myId);
-        if (mi < 0) return World.W_RIFLE;
+        if (mi < 0) return World.W_SNIPER;
         return Math.abs(cur.weapon[mi]) % World.WEAPONS.length;
     }
     float mySkillCd() {
@@ -214,8 +214,9 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             android.util.Log.w("PIXFX", "fish decode fail " + e);
         }
         for (int i = 0; i < memeBmp.length; i++) {
+            if (World.PIC[i] == null) continue;
             try {
-                int rid = ctx.getResources().getIdentifier(World.MEME_PIC[i], "drawable", ctx.getPackageName());
+                int rid = ctx.getResources().getIdentifier(World.PIC[i], "drawable", ctx.getPackageName());
                 if (rid != 0) memeBmp[i] = BitmapFactory.decodeResource(ctx.getResources(), rid);
             } catch (Throwable e) {
                 android.util.Log.w("PIXFX", "meme decode fail " + i + " " + e);
@@ -411,12 +412,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 float my = predY + (float) Math.sin(ang) * World.PLAYER_R * 1.1f;
                 if (w == World.W_FROG) {
                     // 蓄力时的光点在角色身上画，不放枪口火
-                } else if (w == World.W_FLAME) {
-                    spawnFx(FX_FIRE, mx, my, 0.52f, screenDeg(ang));
                 } else if (w == World.W_PRIEST) {
                     spawnFx(FX_HOLY, mx, my, 0.30f, 0f);
                 } else {
-                    boolean sg = w == World.W_SHOTGUN || w == World.W_GRENADE;
+                    boolean sg = w == World.W_GRENADE;
                     spawnFx(sg ? FX_MUZZLE_SG : FX_MUZZLE, mx, my, 1f, screenDeg(ang));
                 }
             }
@@ -476,7 +475,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (id == myId || id < 0 || id >= bcount.length) continue;
             if (bcount[id] > bcountPrev[id]) {
                 int w = Math.abs(sn.weapon[i]) % World.WEAPONS.length;
-                boolean sg = w == World.W_SHOTGUN || w == World.W_GRENADE || w == World.W_FLAME;
+                boolean sg = w == World.W_GRENADE;
                 if (w == World.W_FROG) continue;
                 float ang = sn.facing[i];
                 float mx = sn.px[i] + (float) Math.cos(ang) * World.PLAYER_R * 1.1f;
@@ -1175,17 +1174,13 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 float pow = sn.charge[mi];
                 int fill = 0x33FF8A65, line = 0xCCFF8A65;
                 switch (kind) {
-                    case World.W_RIFLE: gLine(c, px, py, ang, 820f, 8f, fill, line); break;
                     case World.W_SNIPER: gLine(c, px, py, ang, 1200f, 4f, fill, line); break;
-                    case World.W_SHOTGUN: gFan(c, px, py, ang, 620f, 22f, fill, line); break;
                     case World.W_GRENADE: {
                         float d = World.LOB_MIN + (World.LOB_MAX - World.LOB_MIN) * Math.min(1f, al < 0.18f ? 0.62f : al);
                         gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * d,
                                 py + (float) Math.sin(Math.toRadians(ang)) * d, 110f, fill, line);
                         break;
                     }
-                    case World.W_FLAME: gCircle(c, px + (float) Math.cos(Math.toRadians(ang)) * 300f,
-                            py + (float) Math.sin(Math.toRadians(ang)) * 300f, 96f, fill, line); break;
                     case World.W_FROG: gFan(c, px, py, ang, 250f + 250f * pow, 26f, fill, line); break;
                     case World.W_PRIEST: gLine(c, px, py, ang, 640f, 6f, fill, line); break;
                     case World.W_SAUCE: {
@@ -1692,11 +1687,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         boolean alive = sn.alive[i];
         boolean shield = sn.shield[i] && alive;
         int kind = Math.abs(sn.weapon[i]) % World.WEAPONS.length;
-        float bodyW = kind == World.W_SNIPER ? 0.72f : kind == World.W_GRENADE ? 1.12f
-                : kind == World.W_SHOTGUN ? 1.04f : kind == World.W_FROG ? 1.26f
-                : kind == World.W_FLAME ? 0.94f : 0.9f;
-        float bh = 66 * s * (kind == World.W_SNIPER ? 1.10f : kind == World.W_GRENADE ? 0.94f
-                : kind == World.W_FROG ? 0.80f : 1f);
+        float bodyW = kind == World.W_FROG ? 1.26f : 0.9f;
+        float bh = 66 * s * (kind == World.W_FROG ? 0.80f : 1f);
 
         // 起飞：整个人抬起来一点，影子缩小，看得出「飞在天上」
         float fly = sn.fly[i] && alive ? 1f : 0f;
@@ -1936,7 +1928,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         if (idx < 0 || idx >= memeBmp.length) return;
         Bitmap bm = memeBmp[idx];
         if (bm == null || bm.isRecycled()) return;
-        float factor = kind == World.W_SAUCE ? 2.6f : 3.35f;   // 酱板鸭是趴着的，别顶太高
+        float factor = kind == World.W_SAUCE ? 2.6f
+                : World.isPhoto(kind) ? 2.9f : 3.35f;   // 酱板鸭是趴着的，别顶太高；实拍方图小一点
         float th = rr * factor * Math.max(0.4f, grow);
         float tw = th * bm.getWidth() / bm.getHeight();
         float bob = (float) Math.sin(SystemClock.uptimeMillis() * 0.004f + kind) * rr * 0.05f;
@@ -2215,10 +2208,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         int tipCol;
         if (World.isMeme(kind)) return;         // 梗角色贴图里自带宽窄，不再画枪
         if (kind == World.W_FROG) return;      // 奶蛙不放枪，靠嘴
-        if (kind == World.W_FLAME || kind == World.W_PRIEST) {
+        if (kind == World.W_PRIEST) {
             // 法杖 + 顶端宝珠
             len = rr * 1.5f; thick = rr * 0.15f;
-            tipCol = kind == World.W_FLAME ? 0xFFFF7043 : 0xFFFFD54F;
+            tipCol = 0xFFFFD54F;
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeWidth(thick);
@@ -2234,8 +2227,6 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         }
         if (kind == World.W_SNIPER) {
             len = rr * 1.9f; thick = rr * 0.17f; tipCol = 0xFF80D8FF;
-        } else if (kind == World.W_SHOTGUN) {
-            len = rr * 1.05f; thick = rr * 0.36f; tipCol = 0xFFFFAB91;
         } else if (kind == World.W_GRENADE) {
             len = rr * 0.95f; thick = rr * 0.46f; tipCol = 0xFFA5D6A7;
         } else {
@@ -2339,29 +2330,6 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 continue;
             }
 
-            if (kind == World.W_FLAME) {
-                // 火球：外焰橙红 → 内焰亮黄 → 白热核心，后面拖一串火舌
-                float pulse = 1f + 0.14f * (float) Math.sin(ph * 17f);
-                float rad = 6.4f * s * pulse;
-                for (int k = 3; k >= 1; k--) {
-                    float d = k * 13f * s;
-                    float rr2 = rad * (1f - k * 0.18f);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor((int) (70 - k * 18) << 24 | 0xFFFF7043);
-                    c.drawCircle(x - ux * d, y - uy * d, rr2 * 1.25f, paint);
-                }
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0x55FF7043);
-                c.drawCircle(x, y, rad * 2.5f, paint);
-                paint.setColor(0xCCFF9800);
-                c.drawCircle(x, y, rad * 1.55f, paint);
-                paint.setColor(0xFFFFE082);
-                c.drawCircle(x, y, rad, paint);
-                paint.setColor(0xFFFFFDE7);
-                c.drawCircle(x - ux * rad * 0.28f, y - uy * rad * 0.28f, rad * 0.45f, paint);
-                continue;
-            }
-
             if (kind == World.W_PRIEST) {
                 // 圣光弹：只有光，没有实体 —— 白金色光球 + 十字光芒
                 float spin = ph * 90f;
@@ -2394,8 +2362,6 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             float trailK;
             if (kind == World.W_SNIPER) {
                 core = 0xFFB3E5FC; rad = 4.2f; trailK = 0.055f;
-            } else if (kind == World.W_SHOTGUN) {
-                core = 0xFFFFCCBC; rad = 3.4f; trailK = 0.016f;
             } else if (kind == World.W_GRENADE) {
                 core = 0xFFDCEDC8; rad = 7.5f; trailK = 0.018f;
             } else {
@@ -2555,8 +2521,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < sn.n && i < Proto.MAXP; i++) {
             if (!sn.alive[i]) continue;
-            float px = cx0 + sn.px[i] * k, py = cy0 + sn.py[i] * k;
             boolean me = i == mi;
+            // 草丛里还没露头的人，别人小地图上看不见
+            if (!me && !sn.reveal[i] && MapData.patchAt(sn.px[i], sn.py[i]) >= 0) continue;
+            float px = cx0 + sn.px[i] * k, py = cy0 + sn.py[i] * k;
             if (me) {
                 paint.setColor(0x66FFFFFF);
                 c.drawCircle(px, py, 5.4f * dp, paint);
@@ -2945,7 +2913,6 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (auto) tip = "按住连射";
             else if (wp == World.W_GRENADE) tip = "拖动定落点，松手扔";
             else if (wp == World.W_FROG) tip = "按住攒劲，松手推波";
-            else if (wp == World.W_FLAME) tip = "按住起手，松手甩火球";
             else if (wp == World.W_PRIEST) tip = "圣光叠印记，三层引爆";
             else if (wp == World.W_SAUCE) tip = "按住喷油，技能起飞三秒";
             else if (wp == World.W_DOGE) tip = "按住蓄力，松手汪，越蓄越大";

@@ -9,11 +9,8 @@
   const MODE = ['毒圈乱斗', '无限复活', '训练营', '据点争夺'];
 
   const ROLES = [
-    ['步枪手', '连射', '压制', '按住连射，五连发扫射'],
-    ['狙击手', '单发', '贯穿', '一发穿三人，最远射程'],
-    ['霰弹手', '单发', '双管', '六颗弹丸，把人轰退'],
-    ['榴弹手', '投掷', '三连炮', '落点可控，爆炸半径 110'],
-    ['火焰法师', '起手', '火墙', '落点留火场，持续烧'],
+    ['血鹰', '单发', '贯穿', '松手一发穿两人，最远射程'],
+    ['炸弹兵', '投掷', '三连炮', '落点可控，爆炸半径 110'],
     ['奶蛙', '蓄力', '回春', '推冲击波，回血并推开人'],
     ['老牧师', '单体', '审判', '圣光叠印记，三层引爆'],
     ['酱板鸭', '投掷', '鸭油', '留一滩酱，踩上去走不动'],
@@ -32,9 +29,10 @@
   const PALETTE = ['#4FC3F7', '#FF7043', '#66BB6A', '#FFD54F',
     '#BA68C8', '#4DD0E1', '#F06292', '#A1887F'];
   const MEME_FILE = {
-    5: 'meme_naiwa', 7: 'meme_jiangbanya', 8: 'meme_suanniao', 9: 'meme_dagou',
-    10: 'meme_hajimi', 11: 'meme_dingdongji', 12: 'meme_kunkun',
-    13: 'meme_gugugaga', 14: 'meme_dafeiyu',
+    0: 'role_xueying', 1: 'role_zhadanbing', 2: 'meme_naiwa',
+    4: 'meme_jiangbanya', 5: 'meme_suanniao', 6: 'meme_dagou',
+    7: 'meme_hajimi', 8: 'meme_dingdongji', 9: 'meme_kunkun',
+    10: 'meme_gugugaga', 11: 'meme_dafeiyu',
   };
   const IMG = {};
   Object.values(MEME_FILE).forEach((n) => {
@@ -606,7 +604,7 @@
       const x = sx(p.x), y = sy(p.y);
       const col = PALETTE[p.c % PALETTE.length];
       const r = Math.max(3, 26 * k * 1.1);
-      const file = MEME_FILE[Math.abs(p.w) % 15];
+      const file = MEME_FILE[Math.abs(p.w) % 12];
       const im = file ? IMG[file] : null;
       const useSprite = !!(im && im.complete && im.naturalWidth > 0);
 

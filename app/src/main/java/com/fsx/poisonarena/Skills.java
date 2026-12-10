@@ -1,7 +1,7 @@
 package com.fsx.poisonarena;
 
 /**
- * 技能注册表：15 个角色的主动技能全在这里，一行一个。
+ * 技能注册表：12 个角色的主动技能全在这里，一行一个。
  * <p>
  * 加技能的三步：
  * <ol>
@@ -16,30 +16,15 @@ public final class Skills {
 
     public static final Skill[] ALL = {
             // ---------- 枪械系 ----------
-            new Skill.Builder(World.W_RIFLE, "压制", "向前方扫出五发子弹", 9f)
-                    .mode(Skill.MODE_PROJECTILE).shape(Skill.SHAPE_FAN)
-                    .shots(5).spread(0.11f).speed(1500f).life(0.6f).radius(4f)
-                    .dmg(8f).vfx(Fx.LIGHT).recover(0.18f)
-                    .build(),
             new Skill.Builder(World.W_SNIPER, "贯穿", "一发穿三人，伤害加倍", 10f)
                     .mode(Skill.MODE_PROJECTILE).shape(Skill.SHAPE_POINT)
                     .shots(1).speed(2200f).life(1.2f).radius(5f)
                     .dmg(45f).pierce(3).knock(60f).vfx(Fx.LIGHT).recover(0.35f)
                     .build(),
-            new Skill.Builder(World.W_SHOTGUN, "双管", "两轮霰弹一起轰", 8f)
-                    .mode(Skill.MODE_PROJECTILE).shape(Skill.SHAPE_FAN)
-                    .shots(12).spread(0.062f).speed(760f).life(0.42f).radius(6f)
-                    .dmg(7f).knock(90f).vfx(Fx.BURST).recover(0.22f)
-                    .build(),
             new Skill.Builder(World.W_GRENADE, "三连炮", "连丢三颗小榴弹", 12f)
                     .mode(Skill.MODE_LOB).shape(Skill.SHAPE_FAN)
                     .shots(3).spread(0.16f).range(300f).step(90f)
                     .radius(70f).dmg(13f).vfx(Fx.FIRE).recover(0.25f)
-                    .build(),
-            new Skill.Builder(World.W_FLAME, "火墙", "在面前铺三道火墙", 12f)
-                    .mode(Skill.MODE_ZONE).shape(Skill.SHAPE_POINT)
-                    .shots(3).range(120f).step(85f).zone(96f, 2.4f)
-                    .vfx(Fx.FIRE).recover(0.30f)
                     .build(),
             // ---------- 辅助系 ----------
             new Skill.Builder(World.W_FROG, "回春", "立刻回 35 血并推开身边人", 14f)
