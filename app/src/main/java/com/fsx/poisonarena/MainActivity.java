@@ -36,11 +36,12 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.5.7";
+    public static final String VERSION = "v2.5.8";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
     String myName = "";
+    EditText nameField;         // 主界面昵称输入框，进公开房前用它覆盖旧昵称
 
     GameServer server;
     GameClient client;
@@ -152,8 +153,9 @@ public class MainActivity extends Activity {
         p.addView(Ui.spacer(this, 14));
 
         // ---------- 昵称 ----------
-        final EditText nameField = Ui.input(this, "昵称", myName);
-        p.addView(nameField, new LinearLayout.LayoutParams(
+        final EditText field = Ui.input(this, "昵称", myName);
+        nameField = field;
+        p.addView(field, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 50)));
         p.addView(Ui.spacer(this, 12));
 
@@ -237,22 +239,19 @@ public class MainActivity extends Activity {
         // ---------- 交互 ----------
         host.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                myName = sanitize(nameField.getText().toString());
-                prefs.edit().putString("name", myName).apply();
+                pullName();
                 startHost();
             }
         });
         join.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                myName = sanitize(nameField.getText().toString());
-                prefs.edit().putString("name", myName).apply();
+                pullName();
                 showJoin();
             }
         });
         training.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                myName = sanitize(nameField.getText().toString());
-                prefs.edit().putString("name", myName).apply();
+                pullName();
                 startHost();
                 if (server == null) return;
                 server.setMode(World.MODE_TRAINING);
@@ -389,6 +388,7 @@ public class MainActivity extends Activity {
     }
 
     void connectOnline(final ArenaApi.Room room) {
+        pullName();                 // 公开房也要用主界面刚输入的昵称，而不是启动时的旧名字
         toast("连接 " + room.name + " …");
         new Thread(new Runnable() {
             public void run() {
@@ -417,6 +417,14 @@ public class MainActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    /** 把主界面昵称框里的字同步到 myName 并存档；空着就沿用当前昵称，别每次随机一个新名 */
+    void pullName() {
+        if (nameField == null) return;
+        String t = nameField.getText().toString().trim();
+        if (!t.isEmpty()) myName = sanitize(t);
+        prefs.edit().putString("name", myName).apply();
     }
 
     String sanitize(String s) {
