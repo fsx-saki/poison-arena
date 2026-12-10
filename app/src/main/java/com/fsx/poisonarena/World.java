@@ -947,10 +947,7 @@ public class World {
         // 咕咕嘎嘎滑铲：这个期间只走直线，撞到人算一次
         if (p.dashT > 0f) {
             p.dashT -= dt;
-            p.x += p.dashVX * dt;
-            p.y += p.dashVY * dt;
-            p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.x));
-            p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.y));
+            slideMove(p, p.x + p.dashVX * dt, p.y + p.dashVY * dt);
             for (P q : players) {
                 if (!q.alive || q.id == p.id) continue;
                 if ((p.hitMask & (1 << (q.id & 31))) != 0) continue;
@@ -1015,18 +1012,12 @@ public class World {
         float nx = p.x + mx * sp * dt;
         float ny = p.y + my * sp * dt;
 
-        if (!flying && !free(nx, p.y)) {
-            if (free(nx, ny)) {
-                nx = p.x;
-            } else if (free(p.x, ny)) {
-                ny = p.y;
-            } else {
-                nx = p.x;
-                ny = p.y;
-            }
+        if (flying) {
+            p.x = clampX(nx);
+            p.y = clampY(ny);
+        } else {
+            slideMove(p, nx, ny);
         }
-        p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, nx));
-        p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, ny));
 
         // ---- 开火 / 施法 ----
         p.fireCd -= dt;
@@ -1138,11 +1129,17 @@ public class World {
         } else if (k == SUM_FLASH) {
             float ang = p.facing;
             addEvent(EV_WAVE, p.x, p.y, 70);
-            p.x += (float) Math.cos(ang) * 260f;
-            p.y += (float) Math.sin(ang) * 260f;
-            p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.x));
-            p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, p.y));
-            pushOutOfBox(p);
+            // 沿朝向一小步一小步探路：撞墙就停在墙前，不会闪进石头里再被弹出
+            float fx = p.x, fy = p.y;
+            float ux = (float) Math.cos(ang), uy = (float) Math.sin(ang);
+            for (float d = 10f; d <= 260f; d += 10f) {
+                float nx = clampX(p.x + ux * d), ny = clampY(p.y + uy * d);
+                if (!free(nx, ny)) break;
+                fx = nx;
+                fy = ny;
+            }
+            p.x = fx;
+            p.y = fy;
             p.fireCd = 0f;            // 闪现取消后摇
             p.castT = 0f;
             addEvent(EV_WAVE, p.x, p.y, 90);
@@ -1726,27 +1723,76 @@ public class World {
         addEvent(EV_BURN, x, y, (int) f.r);
     }
 
-    /** 圆心能不能站在这里（四角 + 中心都不在墙里） */
-    boolean free(float x, float y) {
+    /** 圆心能不能站在这里（四角 + 中心都不在墙里）；客户端本地预测也用这一份 */
+    static boolean freeAt(float x, float y) {
         float r = PLAYER_R - 3f;
         return !MapData.solid(x - r, y - r) && !MapData.solid(x + r, y - r)
                 && !MapData.solid(x - r, y + r) && !MapData.solid(x + r, y + r)
                 && !MapData.solid(x, y);
     }
 
-    /** 平A时朝摇杆方向挪一小步；撞墙或没推摇杆就不动。返回是否真的挪了 */
+    boolean free(float x, float y) {
+        return freeAt(x, y);
+    }
+
+    static float clampX(float x) {
+        return Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, x));
+    }
+
+    static float clampY(float y) {
+        return Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, y));
+    }
+
+    /**
+     * 走位位移：分轴滑动 + 拐角辅助。
+     * <p>
+     * 以前只要「横着撞墙」就把纵向也一起取消，斜着贴墙走会整个人钉住；
+     * 现在能走哪根轴就走哪根，两轴都堵时再沿垂直方向让半步绕开拐角，
+     * 实在过不去才停（真被塞进墙里由 {@link #separate()} 末尾的检查弹出）。
+     */
+    boolean slideMove(P p, float nx, float ny) {
+        float ox = p.x, oy = p.y;
+        nx = clampX(nx);
+        ny = clampY(ny);
+        if (free(nx, ny)) {
+            p.x = nx;
+            p.y = ny;
+            return true;
+        }
+        boolean okX = free(nx, p.y);
+        boolean okY = free(p.x, ny);
+        if (okX && okY) {
+            // 斜着顶进内角：沿着位移大的那根轴滑过去
+            if (Math.abs(nx - ox) >= Math.abs(ny - oy)) p.x = nx;
+            else p.y = ny;
+        } else if (okX) {
+            p.x = nx;
+        } else if (okY) {
+            p.y = ny;
+        } else {
+            // 两轴都堵：贴着拐角时朝两边各让半步试试，能过就顺着滑进去
+            float dx = nx - ox, dy = ny - oy;
+            float l = (float) Math.sqrt(dx * dx + dy * dy);
+            if (l > 0.001f) {
+                float sx = -dy / l, sy = dx / l;        // 垂直方向
+                for (float k = 2f; k <= 8f; k += 2f) {
+                    float ax = clampX(nx + sx * k), ay = clampY(ny + sy * k);
+                    if (free(ax, ay)) { p.x = ax; p.y = ay; return true; }
+                    ax = clampX(nx - sx * k);
+                    ay = clampY(ny - sy * k);
+                    if (free(ax, ay)) { p.x = ax; p.y = ay; return true; }
+                }
+            }
+        }
+        return p.x != ox || p.y != oy;
+    }
+
+    /** 平A时朝摇杆方向挪一小步；撞墙就沿墙滑，没推摇杆不动。返回是否真的挪了 */
     boolean attackStep(P p, float dist) {
         float mx = p.in.mx, my = p.in.my;
         float l = (float) Math.sqrt(mx * mx + my * my);
         if (l < 0.12f) return false;
-        float nx = p.x + mx / l * dist;
-        float ny = p.y + my / l * dist;
-        nx = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, nx));
-        ny = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, ny));
-        boolean moved = false;
-        if (free(nx, p.y)) { p.x = nx; moved = true; }
-        if (free(p.x, ny)) { p.y = ny; moved = true; }
-        return moved;
+        return slideMove(p, p.x + mx / l * dist, p.y + my / l * dist);
     }
 
     void separate() {
@@ -1780,12 +1826,18 @@ public class World {
                     float d = (float) Math.sqrt(d2);
                     float push = (min - d) * 0.5f;
                     float ux = dx / d, uy = dy / d;
-                    a.x -= ux * push;
-                    a.y -= uy * push;
-                    b.x += ux * push;
-                    b.y += uy * push;
+                    // 挤开的时候也要避墙，不然两个人贴着墙互相顶就一起卡进去了
+                    slideMove(a, a.x - ux * push, a.y - uy * push);
+                    slideMove(b, b.x + ux * push, b.y + uy * push);
                 }
             }
+        }
+        // 卡墙保护：被推开、滑铲、传送塞进墙里的，这一帧就弹到最近的空地
+        // （起飞期间本来就允许穿墙，落地点由 flyT 结束时再纠正）
+        for (int i = 0; i < n; i++) {
+            P p = players.get(i);
+            if (!p.alive || p.dummy || p.flyT > 0f) continue;
+            if (!free(p.x, p.y)) unstuck(p);
         }
     }
 
@@ -2154,6 +2206,17 @@ public class World {
     boolean unstuck(P p) {
         if (p == null || !p.alive || p.dummy) return false;
         if (free(p.x, p.y)) return false;
+        // 1) 只是蹭进去一点：沿最短方向推出来，最多几像素，看不出瞬移
+        for (int pass = 0; pass < 6; pass++) {
+            pushOutOfBox(p);
+            if (free(p.x, p.y)) {
+                p.dashT = 0f;
+                p.castT = 0f;
+                addEvent(EV_VFX, p.x, p.y, Fx.pack(Fx.SMOKE, 0.6f));
+                return true;
+            }
+        }
+        // 2) 真的埋在里面：螺旋找最近的一块空地
         for (float rr = 20f; rr <= 420f; rr += 20f) {
             int steps = 12 + (int) (rr / 20f) * 4;
             double off = Math.random() * Math.PI * 2;
@@ -2168,7 +2231,7 @@ public class World {
                 p.y = y;
                 p.dashT = 0f;
                 p.castT = 0f;
-                addEvent(EV_HEAL, p.x, p.y, p.id);
+                addEvent(EV_VFX, p.x, p.y, Fx.pack(Fx.SMOKE, 0.7f));
                 return true;
             }
         }

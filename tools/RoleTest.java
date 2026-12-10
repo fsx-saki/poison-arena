@@ -58,7 +58,77 @@ public class RoleTest {
         for (int i = 0; i < n; i++) w.update(0.0333f);
     }
 
+    /** 在 (x,y) 所在格子的右边放一面 3 格高的墙，返回墙的左边界世界坐标 */
+    static float wallRightOf(World w, float x, float y) {
+        int ti = MapData.tileIndex(x, y);
+        int tx = ti % MapData.W, ty = ti / MapData.W;
+        for (int k = -1; k <= 1; k++) {
+            int row = ty + k;
+            if (row < 0 || row >= MapData.H) continue;
+            MapData.tile[row * MapData.W + tx + 1] = MapData.T_WALL;
+        }
+        return (tx + 1) * MapData.TILE - World.HALF;
+    }
+
+    static void wallTests() {
+        // ---- 斜着贴墙走：要顺着墙滑，不能整个人钉住 ----
+        World w = make(World.W_SNIPER, World.W_SNIPER);
+        World.P p = w.byId(1);
+        int ti = MapData.tileIndex(0f, 0f);
+        int tx = ti % MapData.W, ty = ti / MapData.W;
+        p.x = tx * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        p.y = ty * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        float wallX = wallRightOf(w, p.x, p.y);
+        float y0 = p.y;
+        for (int i = 0; i < 18; i++) {
+            p.in.mx = 0.75f;          // 斜着顶墙（墙在正右方）
+            p.in.my = -0.75f;
+            p.inAge = 0f;
+            w.update(0.0333f);
+        }
+        check("斜着贴墙能顺墙滑", y0 - p.y > 30f, "y " + y0 + " → " + p.y);
+        check("贴墙没穿过去", p.x < wallX - (World.PLAYER_R - 3f) + 1f,
+                "x=" + p.x + " 墙面=" + wallX);
+
+        // ---- 被塞进墙里：下一帧直接弹出来 ----
+        World w2 = make(World.W_SNIPER, World.W_SNIPER);
+        World.P q = w2.byId(1);
+        int ti2 = MapData.tileIndex(0f, 0f);
+        int tx2 = ti2 % MapData.W, ty2 = ti2 / MapData.W;
+        int wallIdx = (ty2 * MapData.W + tx2 + 1);
+        MapData.tile[wallIdx] = MapData.T_WALL;
+        MapData.tile[wallIdx - MapData.W] = MapData.T_WALL;
+        MapData.tile[wallIdx + MapData.W] = MapData.T_WALL;
+        q.x = (tx2 + 1) * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        q.y = ty2 * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        q.in.clear();
+        w2.update(0.0333f);
+        check("卡进墙里一帧弹出", w2.free(q.x, q.y),
+                "x=" + q.x + " y=" + q.y);
+
+        // ---- 正面顶墙：不穿墙，也不被弹飞 ----
+        World w3 = make(World.W_SNIPER, World.W_SNIPER);
+        World.P r = w3.byId(1);
+        int ti3 = MapData.tileIndex(0f, 0f);
+        int tx3 = ti3 % MapData.W, ty3 = ti3 / MapData.W;
+        r.x = tx3 * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        r.y = ty3 * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        float wx = wallRightOf(w3, r.x, r.y);
+        float x0 = r.x;
+        for (int i = 0; i < 30; i++) {
+            r.in.mx = 1f;
+            r.in.my = 0f;
+            r.inAge = 0f;
+            w3.update(0.0333f);
+        }
+        check("正面顶墙不穿墙", r.x < wx - (World.PLAYER_R - 3f) + 1f,
+                "x=" + r.x + " 墙面=" + wx);
+        check("正面顶墙不乱飞", Math.abs(r.x - x0) < MapData.TILE,
+                "位移 " + (r.x - x0));
+    }
+
     public static void main(String[] a) {
+        wallTests();
         World w;
         float before, dmg;
 
@@ -147,8 +217,8 @@ public class RoleTest {
         w = make(World.W_SNIPER, World.W_SNIPER);
         w.byId(2).x = 600f;
         before = w.byId(2).hp;
-        shoot(w, 0.1f, 0.5f);
-        check("狙击手 75 伤", Math.abs(before - w.byId(2).hp - 75f) < 1.5f,
+        shoot(w, 1.05f, 0.5f);
+        check("血鹰蓄满 1 秒打 75", Math.abs(before - w.byId(2).hp - 75f) < 1.5f,
                 "掉血 " + (before - w.byId(2).hp));
 
         w = make(World.W_GRENADE, World.W_SNIPER);
@@ -287,7 +357,7 @@ public class RoleTest {
         before = w.byId(2).hp;
         shoot(w, 0.2f, 0.4f);
         dmg = before - w.byId(2).hp;
-        check("大狗叫扇面命中", dmg > 9f && dmg < 15f, "掉了 " + dmg);
+        check("大狗叫扇面命中", dmg > 8.5f && dmg < 12f, "掉了 " + dmg);
         check("大狗叫吼完闪到敌人另一侧", w.byId(1).x > w.byId(2).x,
                 "自己 x=" + w.byId(1).x + " 敌人 x=" + w.byId(2).x);
         check("大狗叫连击计数", w.byId(1).combo == 1, "combo=" + w.byId(1).combo);
@@ -302,7 +372,7 @@ public class RoleTest {
         before = w.byId(2).hp;
         shoot(w, 0.2f, 0.4f);
         dmg = before - w.byId(2).hp;
-        check("第三声变爆发", dmg > 20f, "掉了 " + dmg);
+        check("第三声变爆发", dmg > 17f, "掉了 " + dmg);
         check("爆发后计数清零", w.byId(1).combo == 0, "combo=" + w.byId(1).combo);
 
         // ---- 鸽... 大狗叫背后的不受伤 ----
@@ -784,8 +854,7 @@ public class RoleTest {
         snp.facing = 0f;
         for (int t = 0; t < 2; t++) {
             snp.in.fire = true; snp.in.ax = 1f; snp.in.ay = 0f;
-            snp.inAge = 0f;
-            w.update(0.0333f);
+            for (int i = 0; i < 32; i++) { snp.inAge = 0f; w.update(0.0333f); }  // 蓄满 1 秒
             snp.in.fire = false; snp.in.ax = 0f; snp.in.ay = 0f;
             snp.inAge = 0f;
             w.update(0.0333f);

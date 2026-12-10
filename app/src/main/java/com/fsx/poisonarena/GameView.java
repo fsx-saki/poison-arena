@@ -879,8 +879,17 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 float sp = sn.shield[mi] ? World.SPEED_SHIELD : World.SPEED;
                 if (MapData.inWater(predX, predY)) sp *= World.WATER_MUL;
                 float cxv = curVel(0), cyv = curVel(1);
-                predX += cxv * sp * dt;
-                predY += cyv * sp * dt;
+                // 本地预测也走一遍碰撞：贴着墙走时按轴滑动，画面里不会先钻进石头再被拽出来
+                float pnx = predX + cxv * sp * dt;
+                float pny = predY + cyv * sp * dt;
+                if (World.freeAt(pnx, pny)) {
+                    predX = pnx;
+                    predY = pny;
+                } else if (World.freeAt(pnx, predY)) {
+                    predX = pnx;
+                } else if (World.freeAt(predX, pny)) {
+                    predY = pny;
+                }
                 float k = Math.min(1f, dt * 9f);
                 predX += (sxp - predX) * k;
                 predY += (syp - predY) * k;
