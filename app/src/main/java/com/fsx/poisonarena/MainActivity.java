@@ -1,6 +1,7 @@
 package com.fsx.poisonarena;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -26,6 +27,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -36,7 +38,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.5.9";
+    public static final String VERSION = "v2.6.0";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -83,6 +85,7 @@ public class MainActivity extends Activity {
         World.demoGrass = getIntent() != null
                 && getIntent().getBooleanExtra("grassdemo", false);
         prefs = getSharedPreferences("pa", MODE_PRIVATE);
+        Audio.init(this);
         myName = prefs.getString("name", "玩家" + (100 + (int) (Math.random() * 800)));
         root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0B0F14);
@@ -102,6 +105,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        Audio.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Audio.onResume();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);
         if (has) immerse();
@@ -112,6 +127,75 @@ public class MainActivity extends Activity {
         inLobby = false;
         inGame = false;
         root.removeAllViews();
+    }
+
+    /** 右上角设置齿轮：任何界面都能点开，调 BGM / 音效音量 */
+    void addGear(int rightDp) {
+        if (root == null) return;
+        TextView g = new TextView(this);
+        g.setText("⚙");
+        g.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17);
+        g.setTextColor(0xFFC8D2DD);
+        g.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable bg = Ui.round(0xB3121A23, Ui.dp(this, 22));
+        bg.setStroke(Ui.dp(this, 1), 0x33FFFFFF);
+        g.setBackground(bg);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 40), Ui.dp(this, 40));
+        lp.gravity = Gravity.TOP | Gravity.END;
+        lp.topMargin = Ui.dp(this, 10);
+        lp.rightMargin = Ui.dp(this, rightDp);
+        g.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Audio.click();
+                showSettings();
+            }
+        });
+        root.addView(g, lp);
+    }
+
+    void showSettings() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(this, 22), Ui.dp(this, 16), Ui.dp(this, 22), Ui.dp(this, 4));
+
+        final TextView bgmLab = Ui.text(this, "背景音乐  " + Audio.bgmVolume() + "%", 14, 0xFFE6EDF3, true);
+        box.addView(bgmLab);
+        SeekBar bgm = new SeekBar(this);
+        bgm.setMax(100);
+        bgm.setProgress(Audio.bgmVolume());
+        box.addView(bgm);
+        box.addView(Ui.spacer(this, 10));
+
+        final TextView sfxLab = Ui.text(this, "音效  " + Audio.sfxVolume() + "%", 14, 0xFFE6EDF3, true);
+        box.addView(sfxLab);
+        SeekBar sfx = new SeekBar(this);
+        sfx.setMax(100);
+        sfx.setProgress(Audio.sfxVolume());
+        box.addView(sfx);
+
+        SeekBar.OnSeekBarChangeListener l = new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar sb, int v, boolean fromUser) {
+                Audio.setVolumes(bgm.getProgress(), sfx.getProgress());
+                bgmLab.setText("背景音乐  " + bgm.getProgress() + "%");
+                sfxLab.setText("音效  " + sfx.getProgress() + "%");
+                if (fromUser && sb == sfx) Audio.click();
+            }
+
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        };
+        bgm.setOnSeekBarChangeListener(l);
+        sfx.setOnSeekBarChangeListener(l);
+
+        new AlertDialog.Builder(this)
+                .setTitle("设置")
+                .setView(box)
+                .setPositiveButton("关闭", null)
+                .show();
     }
 
     LinearLayout panel(int widthDp) {
@@ -128,6 +212,7 @@ public class MainActivity extends Activity {
     }
 
     void showMenu() {
+        Audio.menuMusic();
         stopSession();
         clearRoot();
         onlineRoom = "";
@@ -273,6 +358,7 @@ public class MainActivity extends Activity {
         });
 
         loadRooms();
+        addGear(8);
     }
 
     /** 一句话说清连不上的原因（给用户看，也方便反馈） */
@@ -486,6 +572,7 @@ public class MainActivity extends Activity {
         row.addView(go, w2);
         p.addView(row);
         root.addView(p);
+        addGear(8);
 
         back.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { showMenu(); }
@@ -563,6 +650,7 @@ public class MainActivity extends Activity {
 
     // ---------------- 房间 ----------------
     void showLobby(final boolean isHost) {
+        Audio.menuMusic();          // 结算回大厅：C 渐弱退出，A 渐强接上
         if (gv != null) { gv.stop(); gv = null; }
         clearRoot();
         inLobby = true;
@@ -701,6 +789,7 @@ public class MainActivity extends Activity {
             }
         };
         ui.postDelayed(lobbyPoll, 300);
+        addGear(8);
     }
 
     // ---------- 选角色（王者荣耀式：左边大立绘，右边角色卡） ----------
@@ -878,6 +967,7 @@ public class MainActivity extends Activity {
         col.addView(foot);
 
         refreshSelect();
+        addGear(8);
     }
 
     void refreshSelect() {
@@ -1177,6 +1267,7 @@ public class MainActivity extends Activity {
                     if (session != null && session.iAmPicked()) toast("已经确定了，不能改");
                     return;
                 }
+                Audio.selectVoice(idx);
                 selKind = idx;
                 inSelectKey = "";
                 refreshSelect();
@@ -1275,6 +1366,7 @@ public class MainActivity extends Activity {
         });
         root.addView(gv, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addGear(106);            // 避开右上角小地图
     }
 
     void showResults() {
@@ -1336,6 +1428,7 @@ public class MainActivity extends Activity {
         overlay.addView(p);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addGear(8);
 
         final TextView hintRef = refreshHint;
         resultPoll = new Runnable() {
@@ -1452,6 +1545,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Audio.onDestroy();
         super.onDestroy();
         if (lobbyPoll != null) ui.removeCallbacks(lobbyPoll);
         if (resultPoll != null) ui.removeCallbacks(resultPoll);

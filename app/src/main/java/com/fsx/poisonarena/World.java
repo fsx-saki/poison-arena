@@ -187,7 +187,7 @@ public class World {
     public static final int EV_HIT = 1, EV_BLOCK = 2, EV_DEATH = 3, EV_POISON = 4, EV_BOOM = 5,
             EV_SHOUT = 6, EV_MARK = 7, EV_JUDGE = 8, EV_HEAL = 9, EV_BURN = 10, EV_STUN = 11,
             EV_WAVE = 12, EV_WAVE_HIT = 13, EV_SPLASH = 14, EV_DMG = 15, EV_ARC = 16,
-            EV_KILL = 17, EV_HEALNUM = 18, EV_VFX = 19;
+            EV_KILL = 17, EV_HEALNUM = 18, EV_VFX = 19, EV_ATK = 20;  // 普攻/技能音效（a=角色 id）
 
     // 阶段：{等待秒, 收缩秒, 目标半径, 圈外DPS}
     static final float[][] PHASES = {
@@ -1173,6 +1173,7 @@ public class World {
      */
     void castSkill(P p, Weapon w) {
         int k = Math.abs(p.weapon) % WEAPONS.length;
+        addEvent(EV_ATK, p.x, p.y, k);
         Skill s = Skills.of(k);
         p.skillCd = s.cd;
         p.castT = 0f;
@@ -1360,6 +1361,7 @@ public class World {
 
     /** 大狗叫：正面扇形吼，连中三次下一声变爆发 */
     void doShout(P p, Weapon w, float charge) {
+        addEvent(EV_ATK, p.x, p.y, Math.abs(p.weapon) % WEAPONS.length);
         float r = Math.max(0f, Math.min(1f, charge / CHARGE_MAX));
         boolean big = p.combo >= 3;
         if (big) p.combo = 0;
@@ -1424,6 +1426,7 @@ public class World {
 
     /** 哈基米：贴脸哈一口，自己往后弹；哈满三下下一口炸毛 */
     void doHiss(P p, Weapon w) {
+        addEvent(EV_ATK, p.x, p.y, Math.abs(p.weapon) % WEAPONS.length);
         boolean puff = p.combo >= 3;
         if (puff) {
             p.combo = 0;
@@ -1517,6 +1520,7 @@ public class World {
 
     /** 咕咕嘎嘎：朝枪口方向滑出去 */
     void startDash(P p, Weapon w) {
+        addEvent(EV_ATK, p.x, p.y, Math.abs(p.weapon) % WEAPONS.length);
         p.dashT = 0.22f;
         p.dashVX = (float) Math.cos(p.facing) * 760f;
         p.dashVY = (float) Math.sin(p.facing) * 760f;
@@ -1528,6 +1532,7 @@ public class World {
 
     /** 真正把弹体 / 榴弹发出去（前摇结束时调用，方向用当下的朝向） */
     void shoot(P p, Weapon w) {
+        addEvent(EV_ATK, p.x, p.y, Math.abs(p.weapon) % WEAPONS.length);
         if (w.special == SP_SLASH) { doSlash(p, w, Math.min(1f, p.charge / CHARGE_MAX)); return; }
         boolean lob = w.special == SP_LOB || w.special == SP_SAUCE || w.special == SP_FISH;
         if (lob) {
@@ -1589,6 +1594,7 @@ public class World {
 
     /** 奶蛙松手：蓄力越久，波越远越宽越疼 */
     void releaseWave(P p, Weapon w, float charge) {
+        addEvent(EV_ATK, p.x, p.y, Math.abs(p.weapon) % WEAPONS.length);
         float r = Math.max(0.22f, Math.min(1f, charge / CHARGE_MAX));
         Wv wv = new Wv();
         wv.x = p.x;
