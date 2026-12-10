@@ -54,8 +54,6 @@ public final class Audio {
 
     static final long[] lastAtk = new long[ATK.length];
     static Runnable aToB;
-    /** 正在响的一次性音效流，进对局时统一停掉（BGM 的 B 流不在这里） */
-    static final java.util.ArrayList<Integer> sfxStreams = new java.util.ArrayList<>();
 
     private Audio() {
     }
@@ -230,7 +228,7 @@ public final class Audio {
         mode = 2;
         fadeTok++;
         cancelAToB();
-        stopOneShots();            // 进对局后只留 BGM
+        stopVoice();               // 选中语音没放完就掐掉，对局音效不受影响
         final int fromB = bStream;
         bStream = -1;
         try { if (bgmA != null && bgmA.isPlaying()) bgmA.pause(); } catch (Throwable ignored) {}
@@ -325,17 +323,11 @@ public final class Audio {
         if (pool == null || sid == 0 || sfxPct <= 0) return;
         float v = Math.max(0f, Math.min(1f, atten)) * sfxPct / 100f;
         if (v <= 0.01f) return;
-        try {
-            int st = pool.play(sid, v, v, 0, 0, 1f);
-            if (st != 0) {
-                if (sfxStreams.size() > 24) sfxStreams.remove(0);
-                sfxStreams.add(st);
-            }
-        } catch (Throwable ignored) {}
+        try { pool.play(sid, v, v, 0, 0, 1f); } catch (Throwable ignored) {}
     }
 
-    /** 进对局：BGM 之外的声音一律掐掉（选中语音、没播完的音效都停） */
-    static void stopOneShots() {
+    /** 进对局时只掐掉没放完的选中语音，对局内的普攻/技能音效照常播 */
+    static void stopVoice() {
         try {
             if (voice != null) {
                 voice.stop();
@@ -343,12 +335,6 @@ public final class Audio {
                 voice = null;
             }
         } catch (Throwable ignored) {}
-        if (pool != null) {
-            for (int i = 0; i < sfxStreams.size(); i++) {
-                try { pool.stop(sfxStreams.get(i)); } catch (Throwable ignored) {}
-            }
-        }
-        sfxStreams.clear();
     }
 
     /** 选英雄语音：点新角色时把正在播的那条掐掉。 */
