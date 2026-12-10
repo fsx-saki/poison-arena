@@ -38,7 +38,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.6.3";
+    public static final String VERSION = "v2.6.4";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -1346,6 +1346,7 @@ public class MainActivity extends Activity {
 
     // ---------------- 对局 ----------------
     void startGameView() {
+        Audio.stopVoice();          // 一进倒数界面就把选人语音掐掉，别带进对局
         inLobby = false;
         inGame = true;
         resultShown = false;
