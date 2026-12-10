@@ -125,6 +125,42 @@ public class RoleTest {
                 "x=" + r.x + " 墙面=" + wx);
         check("正面顶墙不乱飞", Math.abs(r.x - x0) < MapData.TILE,
                 "位移 " + (r.x - x0));
+
+        // ---- 位移技能允许穿墙：落点进了墙就就近弹出，位移够长远侧更近 ----
+        World wf = make(World.W_SNIPER, World.W_SNIPER);
+        World.P f = wf.byId(1);
+        int tf = MapData.tileIndex(0f, 0f);
+        int ftx = tf % MapData.W, fty = tf / MapData.W;
+        f.x = ftx * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        f.y = fty * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        float fx0 = f.x;
+        float wface = wallRightOf(wf, f.x, f.y);
+        wf.byId(2).x = 900f; wf.byId(2).y = 900f;
+        f.facing = 0f;
+        f.summoner = World.SUM_FLASH;
+        f.in.summoner = 1;
+        wf.update(0.0333f);
+        check("闪现能穿过一格墙", f.x > wface + MapData.TILE,
+                "x " + fx0 + " → " + f.x + " 墙 " + wface + "~" + (wface + MapData.TILE));
+        check("闪现落点不卡墙", wf.free(f.x, f.y), "x=" + f.x + " y=" + f.y);
+
+        // ---- 滑铲同样能穿过去（整段滑完再弹出） ----
+        World wd = make(World.W_PENGUIN, World.W_SNIPER);
+        World.P dp = wd.byId(1);
+        int td = MapData.tileIndex(0f, 0f);
+        int dtx = td % MapData.W, dty = td / MapData.W;
+        dp.x = dtx * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        dp.y = dty * MapData.TILE - World.HALF + MapData.TILE / 2f;
+        float dx0 = dp.x;
+        float dface = wallRightOf(wd, dp.x, dp.y);
+        wd.byId(2).x = 1000f; wd.byId(2).y = 1000f;
+        dp.dashVX = 760f; dp.dashVY = 0f;
+        dp.dashMax = 0.22f; dp.dashT = 0.22f; dp.dashN = 0;
+        dp.hitMask = 0;
+        idle(wd, 0.5f);
+        check("滑铲能穿过一格墙", dp.x > dface + MapData.TILE,
+                "x " + dx0 + " → " + dp.x + " 墙 " + dface + "~" + (dface + MapData.TILE));
+        check("滑铲落点不卡墙", wd.free(dp.x, dp.y), "x=" + dp.x + " y=" + dp.y);
     }
 
     public static void main(String[] a) {

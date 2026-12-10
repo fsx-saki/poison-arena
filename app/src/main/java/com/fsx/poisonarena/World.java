@@ -947,7 +947,8 @@ public class World {
         // 咕咕嘎嘎滑铲：这个期间只走直线，撞到人算一次
         if (p.dashT > 0f) {
             p.dashT -= dt;
-            slideMove(p, p.x + p.dashVX * dt, p.y + p.dashVY * dt);
+            p.x = clampX(p.x + p.dashVX * dt);      // 滑铲是位移技能：直接推进，落点再弹出
+            p.y = clampY(p.y + p.dashVY * dt);
             for (P q : players) {
                 if (!q.alive || q.id == p.id) continue;
                 if ((p.hitMask & (1 << (q.id & 31))) != 0) continue;
@@ -959,11 +960,12 @@ public class World {
                 q.slowT = Math.max(q.slowT, 1.0f);
             }
             if (p.dashT <= 0f) {
-                pushOutOfBox(p);
                 if (p.dashN > 0) {                   // 连滑：接上下一段
                     p.dashN--;
                     p.dashT = p.dashMax;
                     p.hitMask = 0;
+                } else {
+                    phaseLand(p, p.dashVX, p.dashVY); // 整段滑完，就近弹出（够远就已经穿墙了）
                 }
             }
         p.grassIdx = MapData.patchAt(p.x, p.y);
@@ -1129,17 +1131,11 @@ public class World {
         } else if (k == SUM_FLASH) {
             float ang = p.facing;
             addEvent(EV_WAVE, p.x, p.y, 70);
-            // 沿朝向一小步一小步探路：撞墙就停在墙前，不会闪进石头里再被弹出
-            float fx = p.x, fy = p.y;
+            // 瞬移到底，落点进了墙就就近弹出：位移够远就能穿过去
             float ux = (float) Math.cos(ang), uy = (float) Math.sin(ang);
-            for (float d = 10f; d <= 260f; d += 10f) {
-                float nx = clampX(p.x + ux * d), ny = clampY(p.y + uy * d);
-                if (!free(nx, ny)) break;
-                fx = nx;
-                fy = ny;
-            }
-            p.x = fx;
-            p.y = fy;
+            p.x = clampX(p.x + ux * 260f);
+            p.y = clampY(p.y + uy * 260f);
+            phaseLand(p, ux, uy);
             p.fireCd = 0f;            // 闪现取消后摇
             p.castT = 0f;
             addEvent(EV_WAVE, p.x, p.y, 90);
@@ -1251,11 +1247,10 @@ public class World {
             }
             case Skill.MODE_BLINK: {
                 addEvent(EV_VFX, p.x, p.y, Fx.pack(Fx.TRACE, 0.8f));
-                float nx = p.x + (float) Math.cos(p.facing) * s.range;
-                float ny = p.y + (float) Math.sin(p.facing) * s.range;
-                p.x = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, nx));
-                p.y = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, ny));
-                pushOutOfBox(p);
+                float ux = (float) Math.cos(p.facing), uy = (float) Math.sin(p.facing);
+                p.x = clampX(p.x + ux * s.range);
+                p.y = clampY(p.y + uy * s.range);
+                phaseLand(p, ux, uy);
                 float r = s.radius > 0f ? s.radius : s.range;
                 hitArea(p, s, p.x, p.y, r, false);
                 addArc(p.x, p.y, 0f, r, 180f);
@@ -1418,17 +1413,10 @@ public class World {
         if (d < 0.01f) return false;
         float ux = dx / d, uy = dy / d;
         float gap = PLAYER_R * 2f + 16f;
-        float nx = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, target.x + ux * gap));
-        float ny = Math.max(-FIELD + PLAYER_R, Math.min(FIELD - PLAYER_R, target.y + uy * gap));
-        if (!free(nx, ny)) {
-            // 背后是墙：挤到敌人身边，别把自己送进障碍
-            nx = target.x;
-            ny = target.y;
-        }
         addEvent(EV_WAVE, p.x, p.y, 70);
-        p.x = nx;
-        p.y = ny;
-        pushOutOfBox(p);
+        p.x = clampX(target.x + ux * gap);
+        p.y = clampY(target.y + uy * gap);
+        phaseLand(p, ux, uy);       // 闪到背后时允许穿墙，落点再就近弹出
         addEvent(EV_WAVE, p.x, p.y, 90);
         return true;
     }
@@ -1787,6 +1775,35 @@ public class World {
         return p.x != ox || p.y != oy;
     }
 
+    /**
+     * 位移技能（闪现 / 滑铲 / 闪身）的落点：允许位移直接踩进墙体，再“就近弹出”。
+     *
+     * 大多数位移一次跨得比一格墙还远，落点已经越过墙的中线，于是会从另一侧弹出来，
+     * 长距离位移因此可以穿过墙体；只有位移刚好停在墙面附近时才会被推回原侧。
+     * 找法：以落点为圆心一圈圈往外搜，第一个能站的位置就是“最近空地”，
+     * 同距离时优先顺着位移方向（所以位移够长时自然从墙的另一侧出来）。
+     */
+    void phaseLand(P p, float ux, float uy) {
+        if (free(p.x, p.y)) return;
+        float l = (float) Math.sqrt(ux * ux + uy * uy);
+        double start = l > 0.001f ? Math.atan2(uy, ux) : 0.0;   // 同距离时优先顺着位移方向出去
+        for (float rr = 8f; rr <= 200f; rr += 8f) {
+            int steps = 16 + (int) (rr / 8f) * 2;
+            for (int i = 0; i < steps; i++) {
+                double a = start + i * Math.PI * 2 / steps;
+                float nx = clampX(p.x + (float) Math.cos(a) * rr);
+                float ny = clampY(p.y + (float) Math.sin(a) * rr);
+                if (free(nx, ny)) {
+                    p.x = nx;
+                    p.y = ny;
+                    p.dashT = 0f;
+                    return;
+                }
+            }
+        }
+        unstuck(p);
+    }
+
     /** 平A时朝摇杆方向挪一小步；撞墙就沿墙滑，没推摇杆不动。返回是否真的挪了 */
     boolean attackStep(P p, float dist) {
         float mx = p.in.mx, my = p.in.my;
@@ -1836,7 +1853,7 @@ public class World {
         // （起飞期间本来就允许穿墙，落地点由 flyT 结束时再纠正）
         for (int i = 0; i < n; i++) {
             P p = players.get(i);
-            if (!p.alive || p.dummy || p.flyT > 0f) continue;
+            if (!p.alive || p.dummy || p.flyT > 0f || p.dashT > 0f) continue;
             if (!free(p.x, p.y)) unstuck(p);
         }
     }
