@@ -38,7 +38,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     /** 主界面显示的版本号，用来确认装的是哪一版 */
-    public static final String VERSION = "v2.6.0";
+    public static final String VERSION = "v2.6.1";
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     SharedPreferences prefs;
@@ -1085,6 +1085,7 @@ public class MainActivity extends Activity {
         if (w.special == World.SP_WAVE) return "按住蓄力，松手推波";
         if (w.special == World.SP_SHOUT) return "按住蓄力，松手汪";
         if (w.special == World.SP_SLASH) return "按住蓄力，松手挥";
+        if (w.special == World.SP_CHARGE) return "按住蓄力 1 秒，松手打一发";
         if (w.special == World.SP_LOB) return "拖动定落点，松手扔";
         return "松手打一发";
     }

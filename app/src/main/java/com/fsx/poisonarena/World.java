@@ -25,7 +25,8 @@ public class World {
     /** 武器特殊行为 */
     public static final int SP_NONE = 0, SP_LOB = 1, SP_BURN = 2, SP_WAVE = 3, SP_MARK = 4,
             SP_SAUCE = 5, SP_DISARM = 6, SP_SHOUT = 7, SP_HISS = 8,
-            SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12, SP_SLASH = 13, SP_OIL = 14;
+            SP_TWIN = 9, SP_BALL = 10, SP_DASH = 11, SP_FISH = 12, SP_SLASH = 13, SP_OIL = 14,
+            SP_CHARGE = 15;   // 按住蓄力，松手打一发（血鹰）
 
     /** 角色立绘（drawable-nodpi 里的资源名），按角色 id 一一对应；null = 没有贴图，用几何画法。 */
     public static final String[] PIC = {
@@ -105,8 +106,8 @@ public class World {
 
     public static final Weapon[] WEAPONS = {
             // 血鹰：单发，松手开火，一发穿透两个人，射程最远，有瞄准线
-            new Weapon("血鹰", "松手打一发 75 伤，能穿两个人，带瞄准线", 1.35f, 75f, 1800f, 1.2f, 5f, 1, 0f, 0f,
-                    0xFF80D8FF, false, 2, 0f, SP_NONE, 0.05f, 0f),
+            new Weapon("血鹰", "按住蓄力，松手打一发；蓄满 1 秒 75 伤、穿透两人", 1.35f, 75f, 1800f, 1.2f, 5f, 1, 0f, 0f,
+                    0xFF80D8FF, false, 2, 0f, SP_CHARGE, 0.05f, 0f),
             // 炸弹兵：单发榴弹，曲线慢弹，命中炸一片；落点按摇杆幅度算，有预览
             new Weapon("炸弹兵", "拖得越远扔得越远，爆炸半径 110", 1.05f, 16f, 560f, 0.85f, 11f, 1, 0f, 115f,
                     0xFFA5D6A7, false, 0, 16f, SP_LOB, 0.10f, 0f),
@@ -124,7 +125,7 @@ public class World {
             new Weapon("蒜鸟", "蒜头弹不打血，中了缴械一秒，身边人开枪变慢", 0.95f, 6f, 760f, 0.60f, 9f, 1, 0f, 0f,
                     0xFFB7DF6A, false, 0, 0f, SP_DISARM, 0.06f, 0f),
             // 大狗叫：按住蓄力，松手汪一声扇形，蓄得越久范围越大
-            new Weapon("大狗叫", "按住蓄力，松手汪一声，越蓄范围越大", 0.95f, 12f, 0f, 0f, 0f, 1, 0f, 170f,
+            new Weapon("大狗叫", "按住蓄力，松手汪一声，越蓄范围越大", 0.95f, 9f, 0f, 0f, 0f, 1, 0f, 170f,
                     0xFFE0B060, false, 0, 70f, SP_SHOUT, 0f, 0f),
             // 哈基米：贴脸哈气，连续命中越哈越疼；哈三下解锁炸毛
             new Weapon("哈基米", "贴脸哈气 4 伤，连中越哈越疼", 0.32f, 4f, 900f, 0.16f, 10f, 1, 0f, 0f,
@@ -1078,6 +1079,17 @@ public class World {
             } else if (p.charge > 0f) {
                 p.charge = Math.max(0f, p.charge - dt * 2.5f);
             }
+        } else if (w.special == SP_CHARGE) {
+            // 血鹰：按住蓄力，1 秒蓄满；松手打一发，伤害按蓄力比例 0~100%
+            if (canFire) {
+                p.charge = Math.min(1f, p.charge + dt);
+            } else if (p.firePrev && (p.bot ? p.fireCd <= 0f : true)) {
+                shoot(p, w);
+                p.charge = 0f;
+                p.fireCd = w.cd + w.recover;
+            } else if (p.charge > 0f) {
+                p.charge = Math.max(0f, p.charge - dt * 4f);
+            }
         } else if (p.castT <= 0f
                 && (p.bot || w.auto ? canFire : (canFire && !p.firePrev))  // 玩家单发：松手那一下必发
                 && ((p.bot || w.auto) ? p.fireCd <= 0f : true)) {
@@ -1367,7 +1379,7 @@ public class World {
         if (big) p.combo = 0;
         // 蓄得越久，扇形越大（170 → 357），连击爆发那声固定 280
         float radius = (big ? 280f : w.aoeR) * (1f + 1.1f * r);
-        float dmg = big ? 24f : w.dmg;
+        float dmg = big ? 18f : w.dmg;
         float kb = big ? 220f : w.knock;
         p.fireCd = (big ? 1.15f : w.cd + w.recover) * fireMul(p);
         p.castMax = 0f;
@@ -1579,7 +1591,8 @@ public class World {
             b.vy = dy * w.speed;
             b.life = w.life;
             b.r = w.r;
-            b.dmg = w.dmg;
+            b.dmg = w.special == SP_CHARGE
+                    ? w.dmg * Math.max(0f, Math.min(1f, p.charge)) : w.dmg;
             b.aoeR = w.aoeR;
             b.kind = Math.abs(p.weapon) % WEAPONS.length;
             b.pierce = w.pierce;
@@ -1601,7 +1614,7 @@ public class World {
         wv.y = p.y;
         wv.ang = p.facing;
         wv.dist = 0f;
-        wv.speed = 620f + 280f * r;
+        wv.speed = 460f + 210f * r;
         wv.reach = 250f + 250f * r;
         wv.halfW = 38f + 34f * r;
         wv.dmg = 16f + 13f * r;
@@ -2501,9 +2514,11 @@ public class World {
                 }
                 p.in.ax = (float) Math.cos(a) * mag;
                 p.in.ay = (float) Math.sin(a) * mag;
-                if (wp.special == SP_WAVE || wp.special == SP_SLASH || wp.special == SP_SHOUT) {
+                if (wp.special == SP_WAVE || wp.special == SP_SLASH || wp.special == SP_SHOUT
+                        || wp.special == SP_CHARGE) {
                     // 蓄力类：攒到差不多就松手，别一直按着（否则永远不会出手）
-                    float want2 = wp.special == SP_WAVE ? 0.75f : CHARGE_MAX * 0.9f;
+                    float want2 = wp.special == SP_CHARGE ? 1f
+                            : wp.special == SP_WAVE ? 0.75f : CHARGE_MAX * 0.9f;
                     p.in.fire = p.charge < want2;
                 } else {
                     p.in.fire = true;

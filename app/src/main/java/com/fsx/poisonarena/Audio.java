@@ -53,6 +53,9 @@ public final class Audio {
     static final Handler h = new Handler(Looper.getMainLooper());
 
     static final long[] lastAtk = new long[ATK.length];
+    static Runnable aToB;
+    /** 正在响的一次性音效流，进对局时统一停掉（BGM 的 B 流不在这里） */
+    static final java.util.ArrayList<Integer> sfxStreams = new java.util.ArrayList<>();
 
     private Audio() {
     }
@@ -82,6 +85,7 @@ public final class Audio {
     }
 
     public static void onPause() {
+        cancelAToB();
         try { if (bgmA != null && bgmA.isPlaying()) bgmA.pause(); } catch (Throwable ignored) {}
         try { if (bgmC != null && bgmC.isPlaying()) bgmC.pause(); } catch (Throwable ignored) {}
         try { if (voice != null && voice.isPlaying()) voice.pause(); } catch (Throwable ignored) {}
@@ -92,7 +96,7 @@ public final class Audio {
         if (pool != null) pool.autoResume();
         try {
             if (mode == 2 && bgmC != null) bgmC.start();
-            else if (mode == 1 && bgmA != null && !aDone) bgmA.start();
+            else if (mode == 1 && bgmA != null && !aDone) { bgmA.start(); scheduleAToB(); }
         } catch (Throwable ignored) {}
         if (mode == 1 && aDone && bStream == -1) startB();
         applyVolume();
@@ -164,7 +168,7 @@ public final class Audio {
                 if (bgmA != null) bgmA.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                     public void onCompletion(MediaPlayer mp) {
                         aDone = true;
-                        if (mode == 1) startB();
+                        if (mode == 1 && bStream == -1) startB();
                     }
                 });
             }
@@ -174,7 +178,31 @@ public final class Audio {
             bgmA.setVolume(0f, 0f);
             bgmA.start();
             aDone = false;
+            scheduleAToB();
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** A 快到结尾时提前 90ms 起 B，盖住 MediaPlayer 收尾那一下空档。 */
+    static void scheduleAToB() {
+        cancelAToB();
+        if (bgmA == null) return;
+        int dur = bgmA.getDuration();
+        int pos = bgmA.getCurrentPosition();
+        long delay = Math.max(80L, dur - pos - 90L);
+        aToB = new Runnable() {
+            public void run() {
+                aToB = null;
+                if (mode == 1) startB();
+            }
+        };
+        h.postDelayed(aToB, delay);
+    }
+
+    static void cancelAToB() {
+        if (aToB != null) {
+            h.removeCallbacks(aToB);
+            aToB = null;
         }
     }
 
@@ -201,8 +229,11 @@ public final class Audio {
         if (mode == 2) return;
         mode = 2;
         fadeTok++;
-        stopB();
-        stopSources();
+        cancelAToB();
+        stopOneShots();            // 进对局后只留 BGM
+        final int fromB = bStream;
+        bStream = -1;
+        try { if (bgmA != null && bgmA.isPlaying()) bgmA.pause(); } catch (Throwable ignored) {}
         level = 1f;
         try {
             if (bgmC == null) {
@@ -211,10 +242,24 @@ public final class Audio {
             }
             if (bgmC != null) {
                 bgmC.seekTo(0);
+                bgmC.setVolume(0f, 0f);
                 bgmC.start();
             }
         } catch (Throwable ignored) {}
-        applyVolume();
+        // C 在倒计时剩 0.5 秒时已经起来，这里让 C 快速跟上、B 的结尾叠着慢慢收掉
+        fadeIn(260);
+        if (fromB != -1 && pool != null) {
+            final long t0 = SystemClock.uptimeMillis();
+            h.post(new Runnable() {
+                public void run() {
+                    float k = Math.min(1f, (SystemClock.uptimeMillis() - t0) / 500f);
+                    float v = (1f - k) * bgmPct / 100f;
+                    try { pool.setVolume(fromB, v, v); } catch (Throwable ignored) {}
+                    if (k < 1f) h.postDelayed(this, 25);
+                    else try { pool.stop(fromB); } catch (Throwable ignored) {}
+                }
+            });
+        }
     }
 
     static void fadeIn(long ms) {
@@ -280,7 +325,30 @@ public final class Audio {
         if (pool == null || sid == 0 || sfxPct <= 0) return;
         float v = Math.max(0f, Math.min(1f, atten)) * sfxPct / 100f;
         if (v <= 0.01f) return;
-        try { pool.play(sid, v, v, 0, 0, 1f); } catch (Throwable ignored) {}
+        try {
+            int st = pool.play(sid, v, v, 0, 0, 1f);
+            if (st != 0) {
+                if (sfxStreams.size() > 24) sfxStreams.remove(0);
+                sfxStreams.add(st);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** 进对局：BGM 之外的声音一律掐掉（选中语音、没播完的音效都停） */
+    static void stopOneShots() {
+        try {
+            if (voice != null) {
+                voice.stop();
+                voice.release();
+                voice = null;
+            }
+        } catch (Throwable ignored) {}
+        if (pool != null) {
+            for (int i = 0; i < sfxStreams.size(); i++) {
+                try { pool.stop(sfxStreams.get(i)); } catch (Throwable ignored) {}
+            }
+        }
+        sfxStreams.clear();
     }
 
     /** 选英雄语音：点新角色时把正在播的那条掐掉。 */

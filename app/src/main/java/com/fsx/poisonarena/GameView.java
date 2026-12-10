@@ -345,7 +345,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             prev = cur;
             cur = sn;
             if (myId < 0) myId = session.myId();
-            if (sn.state == World.PLAYING) Audio.matchMusic();   // 对局开始立刻切 C
+            // 对局开始切 C：倒计时剩 0.5 秒就先叠上来，别等状态跳变
+            if (sn.state == World.PLAYING
+                    || (sn.state == World.COUNTDOWN_S && sn.countdown <= 0.5f)) {
+                Audio.matchMusic();
+            }
             handleEvents(sn);
             muzzleFromBullets(sn);
             detectCasts(prev, cur);
@@ -521,10 +525,12 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             int k = sn.ek[i];
             float ex = sn.ex[i], ey = sn.ey[i];
             int who = sn.ea[i];
-            float sndAtt = 1f - Math.min(1f,
-                    (float) Math.sqrt(distSq(ex, ey, predX, predY)) / 1300f);
+            // 距离衰减：900 单位内按平方衰减，超出完全没声
+            float sndAtt = Math.max(0f, 1f -
+                    (float) Math.sqrt(distSq(ex, ey, predX, predY)) / 900f);
+            sndAtt *= sndAtt;
             if (k == World.EV_ATK) {
-                Audio.roleAttack(who, 0.25f + 0.75f * sndAtt);
+                Audio.roleAttack(who, sndAtt);
             } else if (k == World.EV_HIT) {
                 if (who < 0) {
                     spawnFx(FX_IMPACT, ex, ey, 0.80f + frand(i * 7) * 0.35f, frand(i * 13) * 360f);
@@ -533,7 +539,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                     spawnFx(FX_STAR, ex, ey, 0.55f + frand(i * 7) * 0.2f, frand(i * 23) * 360f, 0xFFFFE082);
                 }
                 spark(ex, ey, 0xFFFFD54F, 5);
-                Audio.hit(0.22f + 0.38f * sndAtt);
+                Audio.hit(0.65f * sndAtt);
                 int hi = sn.indexOf(who);
                 if (hi >= 0) hitFlashArr[hi] = 0.14f;
                 if (who == myId || distSq(ex, ey, predX, predY) < 260f * 260f)
@@ -556,7 +562,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 if (who == myId) buzz(140);
             } else if (k == World.EV_BOOM) {
                 float rr2 = Math.max(40, Math.abs(who));
-                Audio.boom(0.35f + 0.65f * sndAtt);
+                Audio.boom(sndAtt);
                 spawnFx(FX_BOOM, ex, ey, 0.62f + rr2 / 150f, 0f);
                 addBoom(ex, ey, rr2 * 1.10f, 0xFFFFB74D, 0.30f);
                 addBoom(ex, ey, rr2 * 0.58f, 0xFFFFF176, 0.18f);
@@ -602,7 +608,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                 spark(ex, ey, 0xFF81C784, 3);
             } else if (k == World.EV_SPLASH) {
                 float rr3 = Math.max(80f, Math.abs(who));
-                Audio.splash(0.3f + 0.5f * sndAtt);
+                Audio.splash(0.85f * sndAtt);
                 spawnFx(FX_RIPPLE, ex, ey, rr3 / 120f, 0f);
                 spawnFx(FX_RING, ex, ey, rr3 / 190f, 0f, 0xAA7FD8FF);
                 spawnFx(FX_SPLASH, ex, ey, rr3 / 110f, 0f);
@@ -696,7 +702,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         int mi = cur == null || myId < 0 ? -1 : cur.indexOf(myId);
         int w = mi >= 0 ? Math.abs(cur.weapon[mi]) % World.WEAPONS.length : 0;
         int sp = World.WEAPONS[w].special;
-        return sp == World.SP_WAVE || sp == World.SP_SHOUT || sp == World.SP_SLASH;
+        return sp == World.SP_WAVE || sp == World.SP_SHOUT || sp == World.SP_SLASH
+                || sp == World.SP_CHARGE;
     }
 
     /** 当前角色是不是按住连射 */
